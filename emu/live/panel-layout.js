@@ -80,10 +80,10 @@ export const DPAD = [
 // FUN_080f5e84 single-colour buttons) and confirmed by pressing buttons in the emulator.
 // Each chip has 224 grey bytes (8 COM rows × 28). Colour triples are stored G, B, R.
 
-/** Pad Pn → { chip, offset } of its G byte. y = 0 is the top row (🟡 orientation). */
+/** Pad Pn → { chip, offset } of its G byte. y = 0 is the bottom row (confirmed on the device). */
 export function padLed(n) {
   const x = Math.floor((n - 1) / 8);
-  const y = 7 - ((n - 1) % 8);
+  const y = (n - 1) % 8;
   return { chip: x < 8 ? 0 : 1, offset: 28 * y + 3 * (x % 8) };
 }
 

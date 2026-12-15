@@ -200,8 +200,9 @@ the order **G, B, R**. From the firmware's LED routines (`FUN_080f5c98` pads,
 `FUN_080f5d9c` RGB buttons, `FUN_080f5e84` single-colour buttons):
 
 - **Pads:** the firmware's LED index is row-major 16 wide, `y × 16 + x`. Columns
-  0–7 are on chip 0 and 8–15 on chip 1, at offset `28 × y + 3 × (x mod 8)`. The
-  emulator takes y = 0 as the top row 🟡.
+  0–7 are on chip 0 and 8–15 on chip 1, at offset `28 × y + 3 × (x mod 8)`.
+  **y = 0 is the bottom row** ✅. The owner confirmed this: P1 (bottom left) lights
+  the bottom-left LED.
 - **RGB buttons (6):** −, +, proA, proB ✅ and, inferred, D-pad left and right 🟡.
   This corrects the earlier "all non-pad LEDs are white".
 - **Single-colour buttons (46):** chip 0 for firmware index 0–25, chip 1 for
