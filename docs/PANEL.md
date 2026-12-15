@@ -27,8 +27,8 @@ navigation pair takes ≈15 % of the width.
           └───────────┘          └───────────┘
 
           col 0     cols 1–16                     col 17    col 18      col 19
- row T   [2ND*]    [1][2][3][4][5]…[15][16/TRSP]  [all]     [proA]      [proB]
- pad 8   [Mute*]   P8  P16 …               P128   [← r8]    [live]      [step]
+ row T   [mute*]   [1][2][3][4][5]…[15][16/TRSP]  [all]     [proA]      [proB]
+ pad 8   [2ND*]    P8  P16 …               P128   [← r8]    [live]      [step]
  pad 7   [algo]    P7  …                          [← r7]    [pattern]   [autom]
  pad 6   [copy]    P6                             [← r6]    [settings]  [effects]
                                                             [  REC  ]   [  LFO  ]
@@ -47,9 +47,12 @@ the same style as the band on 2ND; the manual confirms 2ND + fill = Assign).
 The D-pad is one X-shaped cluster spanning both navigation columns over pad
 rows 1–2.
 
-\* **Unresolved:** the PCB artwork puts 2ND in the corner and Mute at the top of
-the left column. Squarp's render shows them the other way round: **mute** in
-the corner, **2ND** at the top of the left column. See open question 1.
+\* **2ND and Mute were swapped after the PCB artwork was finalised** (probably
+for ergonomics). The printed buttons, and so the firmware functions, follow
+the render: **mute** in the top-left corner, **2ND** at the top of the left
+column. The LED designators stay where the PCB puts them: the corner button's
+LED is **D52** (artwork "2ND") and the left-column top button's LED is **D8**
+(artwork "Mute").
 
 ## Top row
 
@@ -83,13 +86,13 @@ column. Each pad's RGB LED has the same number as its pad.
 
 | Group | Buttons (counting direction) | Alt labels | LEDs | Resistors |
 |---|---|---|---|---|
-| Left column | Play ▶, Stop ■, Rec ●, Delete, Paste, Copy, Algo, Mute* (bottom to top) | | D1 … D8 | R201 … R208 |
-| Top-left corner | 2ND* | | D52 | illegible |
+| Left column | Play ▶, Stop ■, Rec ●, Delete, Paste, Copy, Algo, **2ND*** (bottom to top) | | D1 … D8 (2ND = D8) | R201 … R208 |
+| Top-left corner | **mute*** | | D52 | illegible |
 | Top row ("track buttons") | 1 … 16 (left to right); 1, 5, 9, 13 carry an underline marking groups of four | 16: **TRSP** | D9 … D24 | R109 … R224 (only the ends were read) |
 | Top-right corner | all | | D49 | R249 |
 | Right column ("row buttons") | row 1 … row 8 (bottom to top), printed with a "←" arrow | | D25 … D32 | |
 
-\* Swapped in Squarp's render; see the layout note.
+\* Function follows the printed button; the PCB artwork has these two swapped. See the layout note.
 
 ## Navigation buttons
 
@@ -149,9 +152,7 @@ That fits the "20+" SN74HC151 multiplexers on the board: 26 × 8 = 208 inputs.
 
 ## Open questions
 
-1. **2ND vs Mute:** which is in the top-left corner on the device, and which is
-   at the top of the left column? The PCB artwork and Squarp's render disagree.
-2. Button LED colours: confirm the per-button fixed colours seen in the render.
+1. Button LED colours: confirm the per-button fixed colours seen in the render.
 
 The mapping from controls to '151 inputs and from LEDs to HT16D35A outputs is
 phase E2 work (`EMULATOR_DESIGN.md` §4.5).
