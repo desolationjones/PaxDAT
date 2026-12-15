@@ -39,10 +39,14 @@ emu/scripts/probe.sh 3        # run 3 emulated seconds; print PC/SP/LR and a war
 re-work/tools/renode/renode -e 'include @emu/scripts/hapax_h7.resc; start'   # interactive monitor
 ```
 
-**Live screens:** `emu/scripts/live.sh [port]` runs the emulator continuously and
-serves both screens at <http://localhost:8090/>; VS Code forwards the port from the
-dev container. The page polls a frame the screen model rewrites up to 25 times a
-second. The log is in `re-work/live/renode.log`, and Ctrl-C stops everything.
+**Virtual panel:** `emu/scripts/live.sh [port]` runs the emulator continuously and
+serves a virtual Hapax panel at <http://localhost:8090/>; VS Code forwards the port
+from the dev container. The panel shows the two live screens, the 9 encoders and the
+full button grid (`docs/PANEL.md`). Pressing a pad or button, or turning or pushing an encoder, sends an event that is
+appended to `re-work/live/input.jsonl`. **The emulator doesn't consume those
+events yet**: that needs the '151 input model (E2). LED state is read from
+`re-work/live/leds.json` once the HT16D35A model writes it. The log is in
+`re-work/live/renode.log`, and Ctrl-C stops everything.
 
 Single frames: `sysbus.spi1.oled SaveFrame @frame.pgm` in the monitor writes both
 screens side by side as on the panel (128×64 each; `docs/PANEL.md`); `emu/scripts/pgm2png.py frame.pgm
@@ -61,4 +65,4 @@ If the PC ends at `0x080F4CC0`, the firmware hit a `BKPT` assertion.
 | `peripherals/PaxSTM32DMA.cs` | stream DMA with circular, double-buffer and half-transfer support |
 | `scripts/hapax_h7.resc` | builds the machine, loads the app at `0x08020000`, attaches the card |
 | `scripts/probe.sh`, `scripts/mkcard.sh`, `scripts/pgm2png.py` | run-and-report helper, card-image builder, frame converter |
-| `scripts/live.sh`, `live/` | live screen view: launcher, page and a small Node static server |
+| `scripts/live.sh`, `live/` | virtual panel: launcher, page (`panel-layout.js` holds the control list with LED designators) and a small Node server |

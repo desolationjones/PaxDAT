@@ -9,7 +9,7 @@ PORT=${1:-8090}
 RENODE=${RENODE:-re-work/tools/renode/renode}
 LIVE=re-work/live
 mkdir -p "$LIVE"
-cp emu/live/index.html "$LIVE/"
+rm -f "$LIVE/input.jsonl"
 cp --sparse=always re-work/card.img re-work/card-run.img
 
 node emu/live/serve.mjs "$LIVE" "$PORT" &

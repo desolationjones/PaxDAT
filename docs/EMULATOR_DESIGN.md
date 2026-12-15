@@ -258,6 +258,10 @@ Done in `emu/peripherals/PaxSSD1322.cs`.
   track name, piano roll, note properties and the "SETTINGS / AUTOLOAD"
   pop-up. The constant half-duplex traffic on SPI1 is the screen refresh;
   SPI4 carries the HT16D35A LED driver.
+- **Virtual panel:** a browser page (`emu/live/`) shows the live screens with
+  all encoders, pads and buttons laid out from `PANEL.md`. Control events
+  are logged, ready for the E2 input model; LEDs render from a state file once
+  the HT16D35A model exists.
 
 E0 and E1 need no further hardware information. E2 needs the panel layout,
 and E4 the analogue front-end details. The OLED module markings speed up E1
