@@ -2,7 +2,8 @@
 
 Source: inspection of the panel by the owner (2026-12-15), cross-checked
 against the Hapax manual. Designators (`D…` LEDs, `R…` resistors) are the
-silkscreen labels on the panel board. This is the reference for mapping panel
+silkscreen labels on the panel board. Button names come from the PCB
+artwork; where the printed button differs, both are given. This is the reference for mapping panel
 inputs and LEDs in the emulator (`EMULATOR_DESIGN.md` §4.5, phase E2).
 
 Positions are as seen from the front. "Bottom to top" and "left to right" are
@@ -20,7 +21,7 @@ the counting directions used below.
 │ [Mute]  ┌───────────────────────────────┐ [row 8]                 │ [Live]   [Step]          │
 │ [Algo]  │                               │ [row 7]                 │ [Pattern][Autom]         │
 │ [Copy]  │  play surface, 16 × 8 pads    │   …                     │ [Settings][Effects]      │
-│ [Paste] │  P8   P16  …            P128  │                         │ [Assign] [BPM]           │
+│ [Paste] │  P8   P16  …            P128  │                         │ [Fill]   [BPM]           │
 │ [Delete]│  …                            │                         │ [Snapshot][Undo]         │
 │ [Rec]   │  P1   P9   …            P121  │                         │ [-]      [+]             │
 │ [Stop]  │                               │ [row 2]                 │      [Up]                │
@@ -30,7 +31,7 @@ the counting directions used below.
 
 The sketch shows grouping, not exact spacing. The play surface is slightly
 left of centre. The navigation group takes about 15 % of the panel width. The
-exact placement of the D-pad within that group isn't recorded yet.
+D-pad sits below the two columns.
 
 ## Top row
 
@@ -78,7 +79,7 @@ Two columns of 7 plus a 4-button D-pad.
 |---|---|---|---|
 | − | D35 | + | D43 |
 | Snapshot | D36 🟡 | Undo | D44 🟡 |
-| Assign | D37 🟡 | BPM | D45 🟡 |
+| Fill (PCB: Assign; button alt label: Assign) | D37 🟡 | BPM | D45 🟡 |
 | Settings | D38 🟡 | Effects | D46 🟡 |
 | Pattern | D39 🟡 | Autom | D47 🟡 |
 | Live | D40 | Step | D48 |
@@ -106,7 +107,8 @@ only numbers left in the D33–D52 range, and they fit the counting order.
 
 That fits the "20+" SN74HC151 multiplexers on the board: 26 × 8 = 208 inputs.
 
-Non-pad LEDs: D1–D52 (52). Pad LEDs: 128 RGB. All driven by HT16D35A chips on
+Non-pad LEDs: D1–D52 (52), single-colour (🟡 owner's observation). Pad LEDs:
+128 RGB, the only RGB LEDs on the panel. All driven by HT16D35A chips on
 SPI4.
 
 ## Cross-check with the manual
@@ -114,14 +116,12 @@ SPI4.
 - **Matches:** 128 pads; 16 track buttons; 8 row buttons ("Hold a row
   button"); 2ND as a modifier; proA/proB; Live, Step, Autom, Pattern, BPM, Undo,
   Mute, Delete, Rec; the 8 encoders control the left screen and the menu encoder the right.
-- **Naming difference:** the manual says "Hold 2ND + Press **fill**" to show the
-  Assign mappings, and Math conditions refer to "the fill button". Either the
-  button listed here as Assign also carries a "fill" label, or fill is a
-  secondary function printed elsewhere. 🟡 Open.
+- **Fill / Assign:** the PCB artwork calls it Assign, but the button itself
+  is printed "Fill", with Assign as its alternate (2ND) label. This matches the
+  manual's "Hold 2ND + Press fill" for Assign, and the Math conditions that
+  test "the fill button".
 
 ## Open questions
 
-1. Is "fill" printed on the Assign button, or somewhere else?
-2. Are the border and navigation button LEDs single-colour or RGB?
-3. Exact position of the D-pad within the navigation group (below the two
-   columns, or beside them).
+None outstanding for the layout. The mapping from controls to '151 inputs and
+from LEDs to HT16D35A outputs is phase E2 work (`EMULATOR_DESIGN.md` §4.5).
