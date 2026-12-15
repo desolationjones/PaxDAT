@@ -39,9 +39,9 @@ emulator never ships Squarp code: you supply your own `hapax.bin`.
 | Main MCU | STM32H743BIT6 | Cortex-M7, 2 MB flash, 1 MB RAM, LQFP208. **No crypto/hash unit**: that's the H753 | sequencer, UI, SD card, screens, panel (firmware) |
 | Co-processor | STM32F205RCT7 | **Cortex-M3** (no FPU), 256 KB flash, 96 KB SRAM (stack top `0x20018000` ✅), LQFP64 | MIDI DIN ports and USB device/host: 5 U(S)ARTs + USB OTG referenced, plus SPI1/SPI3 (firmware) |
 | SDRAM | ISSI IS42S32800J-7TLI | 256 Mbit = **32 MB**, 32-bit bus, 143 MHz | on the H7 FMC; "SDRAM FAIL" self-test (firmware) |
-| Screens | not yet read | two OLED modules | on SPI4 with double buffering ("SPI4 BUFFER 1/2 ERROR", "Screen ChipSelect wrong screen ID") |
+| Screens | not yet read | two OLED modules, **SSD1322** controller (init sequence) | on **SPI1** (transmit-only, DMA1 stream 0); D/C = PG9; select = PJ13/PJ12. 128×64 logical, 4-bit grey (§4.4) |
 | Panel inputs | TI SN74HC151 (20+) | 8-to-1 digital multiplexers | button/pad/encoder scanning: shared select lines, one data line each |
-| Panel LEDs | Holtek HT16D35A | RGB LED matrix driver | pad and button LEDs; bus to confirm (no I2C use found in the firmware) |
+| Panel LEDs | Holtek HT16D35A | RGB LED matrix driver | pad and button LEDs, on **SPI4** (its init and display-RAM writes are visible there; "SPI4 BUFFER 1/2") |
 | Panel link | 50-conductor FPC + power ribbon | | panel ICs wired straight to the H7 (no panel MCU seen) |
 | CV out | TI DAC8554 | quad 16-bit SPI DAC | CV 1–4 |
 | Gate/MIDI out buffers | TI '244 octal buffer | | gates 1–4 from GPIO; probably also the MIDI DIN outputs |
@@ -68,8 +68,8 @@ pads, a battery or a supply rail are all candidates.
 │  │ DMA1/2, BDMA, MDMA, DMAMUX   │        │ USB OTG (late)         │   │
 │  │ FMC → SDRAM 32 MB            │        └────────────────────────┘   │
 │  │ SDMMC1 → SD card (image)     │                                    │
-│  │ SPI4 → OLED ×2               │                                    │
-│  │ SPI/GPIO → HT16D35A, '151s   │                                    │
+│  │ SPI1 → OLED ×2 (SSD1322)     │                                    │
+│  │ SPI4 → HT16D35A; GPIO → '151s │                                    │
 │  │ SPI → DAC8554, MCP3202       │                                    │
 │  └──────────────────────────────┘                                    │
 ├──────────────────────────────────────────────────────────────────────┤
@@ -144,12 +144,22 @@ that bit. This is the main work of E0.
 
 ### 4.4 Screens
 
-- Controller unknown until the module markings are read. The firmware's
-  init command sequence on SPI4 will identify it: SSD13xx-family controllers
-  have characteristic opcodes.
-- The model decodes column/row address commands and pixel data into one
-  framebuffer per screen, selected by the chip-select line
-  (`Screen ChipSelect wrong screen ID` shows two IDs).
+Done in `emu/peripherals/PaxSSD1322.cs`.
+- **Controller: SSD1322.** The firmware's init sequence is `AE`, `A0 04 11`,
+  `B4 A2 FD`, `B9`, `00`, `D1 82 20`, `A6`. The display-enhancement commands
+  `B4`/`D1` exist only on the SSD1322. Each refresh sends `C1 <contrast>`,
+  `15 1C 5B` (columns), `75 00 3F` (rows), `5C`, then 8192 bytes by DMA.
+- **Geometry (🟡 inferred):** the firmware draws into a 128×64 buffer (text is
+  clipped at x < 128) and sends one byte per pixel: grey in the high nibble,
+  low nibble always `F`. The controller window is 256 pixels wide, so the
+  panel is most likely 128×64 on every other segment. The emulator shows the
+  high nibbles; `SaveRawFrame` keeps all 256 columns. Counting the physical
+  pixels on a real screen would confirm this.
+- **Pins:** D/C is PG9, low for a command. Screen select is PJ13 with PJ12 as its
+  complement. The firmware flips the pair between the window commands and
+  the pixel data, so the model applies window commands to both screens and
+  routes pixel data by PJ13.
+- Frames are exported as PGM (`SaveFrame`); `emu/scripts/pgm2png.py` converts them.
 - **Oracle:** the firmware can save screenshots ("SCREENSHOT SAVED"). Comparing a
   device screenshot with an emulator frame of the same screen validates the
   model pixel for pixel.
@@ -242,9 +252,11 @@ that bit. This is the main work of E0.
   covers ADC1); our own stream DMA model, because the stock one has no circular
   or double-buffer mode and crashed on the firmware's circular ADC DMA; models
   for SPI1/2/3/5/6.
-- SPI4 sends hundreds of screen transfers per second; decoding them is the next
-  step of E1. SPI1 carries constant half-duplex traffic and is a candidate for
-  the LED driver.
+- **Screens work:** the SSD1322 model rebuilds both screens from the
+  firmware's own SPI traffic. After about 1 s they show the loaded project:
+  track name, piano roll, note properties and the "SETTINGS / AUTOLOAD"
+  pop-up. The constant half-duplex traffic on SPI1 is the screen refresh;
+  SPI4 carries the HT16D35A LED driver.
 
 E0 and E1 need no further hardware information. E2 needs the panel layout,
 and E4 the analogue front-end details. The OLED module markings speed up E1
@@ -254,9 +266,9 @@ but aren't strictly needed.
 
 | # | Question | How to answer |
 |---|---|---|
-| 1 | OLED controller and resolution | module markings, or the SPI4 init sequence |
+| 1 | OLED panel resolution: 128×64 on every other SSD1322 segment? | count pixels on a real screen, or the module markings (controller is known: SSD1322) |
 | 2 | Panel layout: which control sits on which mux input | your layout description + a probe session in E2 |
-| 3 | HT16D35A bus and wiring to the pads | firmware init code; datasheet |
+| 3 | HT16D35A wiring to the pads (it's on SPI4) | its display-RAM writes on SPI4; datasheet |
 | 4 | H7 ↔ F205 link and protocol | both images, E3 |
 | 5 | What the H7 ADCs measure | firmware; board traces |
 | 6 | H7 read protection level; bootloader contents | SWD (§4.8) |

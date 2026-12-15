@@ -73,3 +73,14 @@ spi6: SPI.STM32H7_SPI @ {
 
 spi4:
     IRQ -> nvic@84
+
+// The two OLED screens: SSD1322, 256x64, 4-bit grey (emu/peripherals/PaxSSD1322.cs).
+// They sit on SPI1 (transmit-only half duplex); D/C = PG9; screen select = PJ13
+// (PJ12 is its complement). SPI4 carries the HT16D35A LED driver instead.
+oled: Video.PaxSSD1322 @ spi1
+
+gpioPortG:
+    9 -> oled@0
+
+gpioPortJ:
+    13 -> oled@1

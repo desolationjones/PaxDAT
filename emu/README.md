@@ -39,6 +39,10 @@ emu/scripts/probe.sh 3        # run 3 emulated seconds; print PC/SP/LR and a war
 re-work/tools/renode/renode -e 'include @emu/scripts/hapax_h7.resc; start'   # interactive monitor
 ```
 
+Screens: `sysbus.spi1.oled SaveFrame @frame.pgm` in the monitor writes both
+screens (128×64 each, top screen first); `emu/scripts/pgm2png.py frame.pgm
+frame.png 4` converts and scales it.
+
 If the PC ends at `0x080F4CC0`, the firmware hit a `BKPT` assertion.
 `probe.sh` then prints the stacked frame, whose `pc` is the failed check.
 
@@ -48,6 +52,7 @@ If the PC ends at `0x080F4CC0`, the firmware hit a `BKPT` assertion.
 |---|---|
 | `platforms/stm32h743.repl` | Renode's H743 description, vendored and adapted (DMA model, ADC1/ADC2 split) |
 | `platforms/hapax_h7.repl` | board level: DBGMCU, ADC2, SPI1/2/3/5/6 |
+| `peripherals/PaxSSD1322.cs` | the two SSD1322 OLED screens on SPI1 |
 | `peripherals/PaxSTM32DMA.cs` | stream DMA with circular, double-buffer and half-transfer support |
 | `scripts/hapax_h7.resc` | builds the machine, loads the app at `0x08020000`, attaches the card |
-| `scripts/probe.sh`, `scripts/mkcard.sh` | run-and-report helper, card-image builder |
+| `scripts/probe.sh`, `scripts/mkcard.sh`, `scripts/pgm2png.py` | run-and-report helper, card-image builder, frame converter |

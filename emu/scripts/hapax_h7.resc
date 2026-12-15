@@ -7,6 +7,7 @@
 $app?=@re-work/carved/app_0x08020000.bin
 
 include @emu/peripherals/PaxSTM32DMA.cs
+include @emu/peripherals/PaxSSD1322.cs
 
 mach create "h7"
 machine LoadPlatformDescription @emu/platforms/hapax_h7.repl
