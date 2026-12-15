@@ -103,7 +103,7 @@ main {
 .grid {
   display: grid;
   /* left col | gap | 16 pads | gap | row buttons | gap | 2 navigation columns */
-  grid-template-columns: 1fr 0.35fr repeat(16, 1fr) 0.35fr 1fr 0.45fr 1fr 1fr;
+  grid-template-columns: 1fr 0.35fr repeat(16, 1fr) 0.35fr 1fr 0.45fr 1.45fr 1.45fr;
   grid-template-rows: 0.62fr repeat(8, 1fr);
   gap: 0.75cqw;
   aspect-ratio: 2.24;

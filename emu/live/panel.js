@@ -337,5 +337,16 @@ function applyLeds({ buttons = {}, pads = {} }) {
   }
 }
 
+// Raw-index tester: presses button index N directly (id "rawN"), bypassing the map.
+{
+  const btn = $('raw-press');
+  const idOf = () => `raw${Math.max(0, Math.min(79, Number($('raw-index').value) | 0))}`;
+  let held = null;
+  btn.addEventListener('pointerdown', () => { held = idOf(); send({ type: 'press', id: held }); });
+  const up = () => { if (held) { send({ type: 'release', id: held }); held = null; } };
+  btn.addEventListener('pointerup', up);
+  btn.addEventListener('pointerleave', up);
+}
+
 pollFrame();
 pollLeds();

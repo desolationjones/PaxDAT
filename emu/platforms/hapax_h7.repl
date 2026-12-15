@@ -84,3 +84,20 @@ gpioPortG:
 
 gpioPortJ:
     13 -> oled@1
+
+// Front-panel inputs: the '151 bank (emu/peripherals/PaxPanelInput.cs).
+// Select lines: bit 0 = PC14, bit 1 = PC13, bit 2 = PI8.
+panelInput: Miscellaneous.PaxPanelInput @ sysbus
+    gpioA: gpioPortA
+    gpioC: gpioPortC
+    gpioF: gpioPortF
+    gpioH: gpioPortH
+    gpioI: gpioPortI
+    gpioJ: gpioPortJ
+
+gpioPortC:
+    14 -> panelInput@0
+    13 -> panelInput@1
+
+gpioPortI:
+    8 -> panelInput@2

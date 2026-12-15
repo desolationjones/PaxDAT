@@ -22,6 +22,8 @@ cat > "$LIVE/run.resc" <<RESC
 include @emu/scripts/hapax_h7.resc
 logLevel 3
 sysbus.spi1.oled LiveFramePath @$PWD/$LIVE/frame.pgm
+sysbus.panelInput MapFile @$PWD/emu/live/panel-map.json
+sysbus.panelInput InputFile @$PWD/$LIVE/input.jsonl
 start
 RESC
 echo "log: $LIVE/renode.log"

@@ -151,6 +151,45 @@ That fits the "20+" SN74HC151 multiplexers on the board: 26 × 8 = 208 inputs.
   manual's "Hold 2ND + Press fill" for Assign, and the Math conditions that
   test "the fill button".
 
+## Firmware input mapping (emulator)
+
+The firmware scans the '151 bank from its SysTick handler (`FUN_080f8088`). Three
+select lines (bit 0 = PC14, bit 1 = PC13, bit 2 = PI8) choose a channel 0–7. One
+GPIO data line per '151 is then read:
+
+| Group | Data lines (in index order) | Index |
+|---|---|---|
+| Buttons | PC15 PI11 PI12 PI13 PI14 PC4 PA7 PA6 PJ0 PI15 | `line × 8 + channel`, 0–79 |
+| Pads | PA5 PA4 PA3 PH4 PA2 PA1 PA0 PC3 PC2 PC1 PC0 PF10 PF9 PF8 PF7 PF6 | `line × 8 + channel`, 0–127 |
+
+- **Polarity:** inputs are active low, except the encoder push switches, which are
+  active high. An encoder push that reads high at power-up selects a test mode.
+- **Encoders:** the quadrature lines sit on fixed channels of the PA7, PA6, PJ0
+  and PI15 lines, plus PJ14/PJ15. Encoder slot pushes are button indexes 63, 67, 66,
+  52, 53, 73, 72, 58 and 59 (slots 0–8).
+- **Mapping file:** the emulator's control map is `emu/live/panel-map.json`.
+
+Button indexes found by pressing each one in the emulator (✅ = screen reaction
+confirms it; 🟡 = inferred from position in the scan, needs a hands-on check):
+
+| Index | Control | | Index | Control | |
+|---|---|---|---|---|---|
+| 0 | Play | ✅ playhead | 32 | D-pad Down | 🟡 note view −6 |
+| 1–5 | Stop, Rec, Delete, Paste, Copy | 🟡 | 33 | D-pad Left | 🟡 |
+| 6 | Algo | ✅ | 34 | − | ✅ length ÷2 |
+| 7 | 2ND | 🟡 | 35, 36 | Snapshot, Fill | 🟡 |
+| 8–23 | Tracks 1–16 | ✅ | 37, 38, 39 | Settings, Pattern, Live | ✅ |
+| 24–31 | Row buttons 1–8 (bottom to top) | ✅ | 40 | D-pad Right | 🟡 view change |
+| 60 | proB | ✅ | 41 | D-pad Up | 🟡 note view +6 |
+| 61 | proA | 🟡 | 42 | + | ✅ length ×2 |
+| 62 | all | 🟡 view change | 43 | Undo | 🟡 |
+| | | | 44, 45, 46 | BPM, Effects, Autom | ✅ |
+| | | | 47 | Step | 🟡 already active |
+
+Not found yet: **mute**. Candidates are 54, 55, 68 and 69, which react to
+nothing on their own. Pads are mapped P*n* → pad index *n* − 1, and encoders E*k* →
+slot *k* − 1; both are unverified.
+
 ## Open questions
 
 1. Button LED colours on real hardware: all white, or rec red? (Low priority.)
