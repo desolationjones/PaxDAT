@@ -134,10 +134,11 @@ That fits the "20+" SN74HC151 multiplexers on the board: 26 × 8 = 208 inputs.
 ## LEDs
 
 - **Pads:** 128 RGB, the only RGB LEDs on the panel (owner's observation).
-- **Buttons:** D1–D52, single-colour. Squarp's render lights several in
-  different fixed colours: ● rec red, live red, step green, pattern yellow,
-  autom blue, proA yellow, proB blue. So each button probably has its own
-  colour 🟡. Check on the device.
+- **Buttons:** D1–D52, plain white (owner's working assumption, to be
+  confirmed on hardware). Colours in Squarp's render are mostly the printed
+  artwork on the silicone caps: the ● rec cap is printed red, for example.
+  The ● rec button may still light red. The emulator renders button LEDs
+  white, with rec as the one candidate exception. This is a minor point.
 - All are driven by HT16D35A chips on SPI4.
 
 ## Cross-check with the manual
@@ -152,7 +153,7 @@ That fits the "20+" SN74HC151 multiplexers on the board: 26 × 8 = 208 inputs.
 
 ## Open questions
 
-1. Button LED colours: confirm the per-button fixed colours seen in the render.
+1. Button LED colours on real hardware: all white, or rec red? (Low priority.)
 
 The mapping from controls to '151 inputs and from LEDs to HT16D35A outputs is
 phase E2 work (`EMULATOR_DESIGN.md` §4.5).
