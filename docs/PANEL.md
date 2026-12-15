@@ -1,37 +1,55 @@
 # Hapax front panel: layout reference
 
-Source: inspection of the panel by the owner (2026-12-15), cross-checked
-against the Hapax manual. Designators (`D…` LEDs, `R…` resistors) are the
-silkscreen labels on the panel board. Button names come from the PCB
-artwork; where the printed button differs, both are given. This is the reference for mapping panel
-inputs and LEDs in the emulator (`EMULATOR_DESIGN.md` §4.5, phase E2).
+Sources:
+- the owner's inspection of the panel (2026-12-15). Button names and the `D…`
+  (LED) and `R…` (resistor) designators come from the panel PCB's artwork;
+- Squarp's render of the button area, `CHORDS_PADS.avif` (linked from
+  squarp.net, not copied here):
+  <https://squarp.net/static/87125b4d58acc05c304098b4764181a0/6bf57/CHORDS_PADS.avif>.
+  It shows the printed button labels, but not the encoders or screens;
+- the Hapax manual.
 
-Positions are as seen from the front. "Bottom to top" and "left to right" are
-the counting directions used below.
+Where the printed button and the PCB artwork differ, both are given. This is
+the reference for mapping panel inputs and LEDs in the emulator
+(`EMULATOR_DESIGN.md` §4.5, phase E2). Positions are as seen from the front.
 
 ## Layout
 
+The top ≈25 % of the panel holds the encoders and screens. The rest is a
+regular button grid of **9 rows** (the track-button row, then 8 pad rows) by
+**20 columns**: the left column, 16 pad columns, the row-button column and two
+navigation columns. The pad block is slightly left of centre, and the
+navigation pair takes ≈15 % of the width.
+
 ```
-┌───────────────────────────────── top row (≈25 % of height) ─────────────────────────────────┐
-│ (E1)(E2)  ┌─────────────┐  (E5)(E6)  ┌─────────────┐                                          │
-│ (E3)(E4)  │ LEFT screen │  (E7)(E8)  │ RIGHT screen│   (E9 menu)                              │
-│           └─────────────┘            └─────────────┘                                          │
-├──────────────────────────────── button area (≈75 % of height) ───────────────────────────────┤
-│ [2ND] [01][02] … [16] [ALL]                                       │ [proA]   [proB]          │
-│ [Mute]  ┌───────────────────────────────┐ [row 8]                 │ [Live]   [Step]          │
-│ [Algo]  │                               │ [row 7]                 │ [Pattern][Autom]         │
-│ [Copy]  │  play surface, 16 × 8 pads    │   …                     │ [Settings][Effects]      │
-│ [Paste] │  P8   P16  …            P128  │                         │ [Fill]   [BPM]           │
-│ [Delete]│  …                            │                         │ [Snapshot][Undo]         │
-│ [Rec]   │  P1   P9   …            P121  │                         │ [-]      [+]             │
-│ [Stop]  │                               │ [row 2]                 │      [Up]                │
-│ [Play]  └───────────────────────────────┘ [row 1]                 │ [Left] [Down] [Right]    │
-└──────────────────────────────────────────────────────────────────────────────────────────────┘
+ (E1)(E2) ┌───────────┐ (E5)(E6) ┌───────────┐
+ (E3)(E4) │LEFT screen│ (E7)(E8) │RIGHT scrn │        (E9 menu)
+          └───────────┘          └───────────┘
+
+          col 0     cols 1–16                     col 17    col 18      col 19
+ row T   [2ND*]    [1][2][3][4][5]…[15][16/TRSP]  [all]     [proA]      [proB]
+ pad 8   [Mute*]   P8  P16 …               P128   [← r8]    [live]      [step]
+ pad 7   [algo]    P7  …                          [← r7]    [pattern]   [autom]
+ pad 6   [copy]    P6                             [← r6]    [settings]  [effects]
+                                                            [  REC  ]   [  LFO  ]
+ pad 5   [paste]   P5                             [← r5]    [fill]      [bpm]
+                                                            [ ASSIGN]
+ pad 4   [delete]  P4                             [← r4]    [snapshot]  [undo]
+                                                                        [ REDO ]
+ pad 3   [● rec]   P3                             [← r3]    [−]         [+]
+ pad 2   [■ stop]  P2                             [← r2]       ╲  up  ╱
+ pad 1   [▶ play]  P1  P9  …               P121   [← r1]    left ╳ right
+                                                               ╱ down ╲
 ```
 
-The sketch shows grouping, not exact spacing. The play surface is slightly
-left of centre. The navigation group takes about 15 % of the panel width. The
-D-pad sits below the two columns.
+`[  X  ]` under a button is its alternate label (a boxed label on the button,
+the same style as the band on 2ND; the manual confirms 2ND + fill = Assign).
+The D-pad is one X-shaped cluster spanning both navigation columns over pad
+rows 1–2.
+
+\* **Unresolved:** the PCB artwork puts 2ND in the corner and Mute at the top of
+the left column. Squarp's render shows them the other way round: **mute** in
+the corner, **2ND** at the top of the left column. See open question 1.
 
 ## Top row
 
@@ -63,27 +81,30 @@ column. Each pad's RGB LED has the same number as its pad.
 
 ## Border buttons
 
-| Group | Buttons (counting direction) | LEDs | Resistors |
-|---|---|---|---|
-| Left column | Play, Stop, Rec, Delete, Paste, Copy, Algo, Mute (bottom to top) | D1 … D8 | R201 … R208 |
-| Top-left corner | 2ND | D52 | illegible |
-| Top row ("track buttons") | 01 … 16 (left to right) | D9 … D24 | R109 … R224 (only the ends were read) |
-| Top-right corner | ALL | D49 | R249 |
-| Right column ("row buttons") | row 1 … row 8 (bottom to top), unlabelled | D25 … D32 | |
+| Group | Buttons (counting direction) | Alt labels | LEDs | Resistors |
+|---|---|---|---|---|
+| Left column | Play ▶, Stop ■, Rec ●, Delete, Paste, Copy, Algo, Mute* (bottom to top) | | D1 … D8 | R201 … R208 |
+| Top-left corner | 2ND* | | D52 | illegible |
+| Top row ("track buttons") | 1 … 16 (left to right); 1, 5, 9, 13 carry an underline marking groups of four | 16: **TRSP** | D9 … D24 | R109 … R224 (only the ends were read) |
+| Top-right corner | all | | D49 | R249 |
+| Right column ("row buttons") | row 1 … row 8 (bottom to top), printed with a "←" arrow | | D25 … D32 | |
+
+\* Swapped in Squarp's render; see the layout note.
 
 ## Navigation buttons
 
-Two columns of 7 plus a 4-button D-pad.
+Two columns of 7 (their top buttons, proA and proB, sit in the track-button
+row), plus the D-pad below.
 
-| Left column (bottom to top) | LED | Right column (bottom to top) | LED |
-|---|---|---|---|
-| − | D35 | + | D43 |
-| Snapshot | D36 🟡 | Undo | D44 🟡 |
-| Fill (PCB: Assign; button alt label: Assign) | D37 🟡 | BPM | D45 🟡 |
-| Settings | D38 🟡 | Effects | D46 🟡 |
-| Pattern | D39 🟡 | Autom | D47 🟡 |
-| Live | D40 | Step | D48 |
-| proA (Project A) | D50 | proB (Project B) | D51 |
+| Left column (bottom to top) | Alt | LED | Right column (bottom to top) | Alt | LED |
+|---|---|---|---|---|---|
+| − | | D35 | + | | D43 |
+| Snapshot | | D36 🟡 | Undo | **REDO** | D44 🟡 |
+| Fill (PCB artwork: Assign) | **ASSIGN** | D37 🟡 | BPM | | D45 🟡 |
+| Settings | **REC** (not the ● Rec button) | D38 🟡 | Effects | **LFO** | D46 🟡 |
+| Pattern | | D39 🟡 | Autom | | D47 🟡 |
+| Live | | D40 | Step | | D48 |
+| proA (Project A) | | D50 | proB (Project B) | | D51 |
 
 | D-pad | LED |
 |---|---|
@@ -107,9 +128,14 @@ only numbers left in the D33–D52 range, and they fit the counting order.
 
 That fits the "20+" SN74HC151 multiplexers on the board: 26 × 8 = 208 inputs.
 
-Non-pad LEDs: D1–D52 (52), single-colour (🟡 owner's observation). Pad LEDs:
-128 RGB, the only RGB LEDs on the panel. All driven by HT16D35A chips on
-SPI4.
+## LEDs
+
+- **Pads:** 128 RGB, the only RGB LEDs on the panel (owner's observation).
+- **Buttons:** D1–D52, single-colour. Squarp's render lights several in
+  different fixed colours: ● rec red, live red, step green, pattern yellow,
+  autom blue, proA yellow, proB blue. So each button probably has its own
+  colour 🟡. Check on the device.
+- All are driven by HT16D35A chips on SPI4.
 
 ## Cross-check with the manual
 
@@ -117,11 +143,15 @@ SPI4.
   button"); 2ND as a modifier; proA/proB; Live, Step, Autom, Pattern, BPM, Undo,
   Mute, Delete, Rec; the 8 encoders control the left screen and the menu encoder the right.
 - **Fill / Assign:** the PCB artwork calls it Assign, but the button itself
-  is printed "Fill", with Assign as its alternate (2ND) label. This matches the
+  is printed "fill", with ASSIGN as its alternate (2ND) label. This matches the
   manual's "Hold 2ND + Press fill" for Assign, and the Math conditions that
   test "the fill button".
 
 ## Open questions
 
-None outstanding for the layout. The mapping from controls to '151 inputs and
-from LEDs to HT16D35A outputs is phase E2 work (`EMULATOR_DESIGN.md` §4.5).
+1. **2ND vs Mute:** which is in the top-left corner on the device, and which is
+   at the top of the left column? The PCB artwork and Squarp's render disagree.
+2. Button LED colours: confirm the per-button fixed colours seen in the render.
+
+The mapping from controls to '151 inputs and from LEDs to HT16D35A outputs is
+phase E2 work (`EMULATOR_DESIGN.md` §4.5).
