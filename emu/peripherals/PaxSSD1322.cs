@@ -97,6 +97,7 @@ namespace Antmicro.Renode.Peripherals.Video
             if(command == 0x5C && screens[selectHigh ? 1 : 0].WriteRam(data, HighNibbleFirst))
             {
                 FramesCompleted++;
+                WriteLiveFrame();
             }
             paramIndex++;
             return 0;
@@ -111,6 +112,34 @@ namespace Antmicro.Renode.Peripherals.Video
 
         /// <summary>Number of times a RAM write wrapped past the end of its window.</summary>
         public ulong FramesCompleted { get; private set; }
+
+        /// <summary>
+        /// When set, the panel view (as SaveFrame) is rewritten to this path after each
+        /// completed screen refresh, at most every LiveFrameIntervalMs of host time.
+        /// It's written to a temporary file and renamed, so readers never see a partial frame.
+        /// </summary>
+        public string LiveFramePath { get; set; }
+
+        public int LiveFrameIntervalMs { get; set; } = 40;
+
+        private void WriteLiveFrame()
+        {
+            if(string.IsNullOrEmpty(LiveFramePath))
+            {
+                return;
+            }
+            var now = DateTime.UtcNow;
+            if((now - lastLiveFrame).TotalMilliseconds < LiveFrameIntervalMs)
+            {
+                return;
+            }
+            lastLiveFrame = now;
+            var tmp = LiveFramePath + ".tmp";
+            WritePgm(tmp, Width / 2, 2);
+            File.Move(tmp, LiveFramePath, true);
+        }
+
+        private DateTime lastLiveFrame;
 
         /// <summary>
         /// Both screens side by side as on the panel (docs/PANEL.md): the left screen is the
