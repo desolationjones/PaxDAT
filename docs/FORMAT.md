@@ -1,7 +1,9 @@
 # Squarp Hapax project file format: working notes
 
 Status: **third pass**. Sample-file analysis is now cross-checked against the
-OS 3.22 firmware's own serializers (see `docs/FIRMWARE_NOTES.md`). Sources:
+OS 3.22 firmware's own serializers (see `docs/FIRMWARE_NOTES.md`). The
+TypeScript codec in `packages/core` implements this layout and is the reference
+implementation; its tests round-trip every sample byte for byte. Sources:
 
 | Sample | OS | Notes |
 |---|---|---|
@@ -11,8 +13,9 @@ OS 3.22 firmware's own serializers (see `docs/FIRMWARE_NOTES.md`). Sources:
 | `Samples/OS 3.22/settings.dat`, `AUTO.LOAD`, `*.txt` | 3.22 | device-level files |
 | OS 3.22 firmware (not in repo) | 3.22 | save/load code, read with Ghidra |
 
-Nothing here comes from vendor documentation.
-No drum, MPE or AFTR (poly-aftertouch) tracks have been captured yet.
+Apart from the manual cross-reference (§11), nothing here comes from vendor
+documentation. Capture 102726A is the only sample with drum, MPE or AFTR
+(poly-aftertouch) tracks.
 
 Track and pattern numbers in prose are **1-based**, as on the device. Indexes
 stored in the file are 0-based.
@@ -20,7 +23,7 @@ stored in the file are 0-based.
 Confidence markers:
 
 - 🔧 **firmware**: read directly from the firmware's serializer or deserializer.
-- ✅ **confirmed**: `tools/paxdat_probe.py` parses every sample byte-for-byte with this layout.
+- ✅ **confirmed**: `tools/paxdat_probe.py` and the `packages/core` codec both parse every sample byte for byte with this layout.
 - 🟡 **likely**: consistent across samples, but the meaning is inferred.
 - ❓ **unknown**: position and size are known, meaning is not.
 
@@ -35,16 +38,21 @@ python3 tools/paxdat_probe.py "<sd_root>"         [--dump]   # settings.dat + AU
 
 ```
 <sd root>/
-  settings.dat              device settings (key/value), see §8
-  AUTO.LOAD                 name of the project to open at boot, see §9
+  HAPAX/settings.dat        device settings (key/value), see §8
+  HAPAX/AUTO.LOAD           name of the project to open at boot, see §9
+  HAPAX/calibration.dat     calibration (class 23; never captured)
   <Instrument>.txt          instrument definitions (plain text, documented by Squarp)
   <PROJECT NAME>/           one folder per project; folder name = project name
     project.dat             global + 16 tracks: settings, FX, pattern headers, lanes, song
     notes.dat               note events for poly tracks
     autom.dat               automation lanes
-    drums.dat               drum-track events (empty in all samples)
-    mpe.dat                 MPE events (empty in all samples)
+    drums.dat               drum-track events (empty except in capture 102726A)
+    mpe.dat                 MPE and AFTR events (empty except in capture 102726A)
 ```
+
+🔧 The firmware opens the device files under `/HAPAX/`. The samples were
+copied without that folder, so where the instrument `.txt` files and project
+folders sit relative to it isn't confirmed. The inspector finds files at any depth.
 
 - The project name is **not** stored inside any project file. It is the folder name. ✅
 - File mtimes are 1980-01-01 because the device has no RTC. 🟡
@@ -106,10 +114,11 @@ u8[16]                                  00 01 … 0f  ❓ (track order / mapping
 1c 31  u32 n  n × Section               song sections, see §3.7
 1e 31  u32 n  n × SongEntry             song arrangement, see §3.7
 2 × 24 32 { val8 val8 val8 val8 val16 val8 }   Project LFO A/B (§11) [0,1,60,10,0,50]
-16 × 25 31 u32 n …                      per-track list of targets (n = 0 in all samples) ❓
+16 × 25 31 u32 n …                      per-track list (n = 0 in all samples) ❓. The codec
+                                        assumes n × { Target; u16 }, which no sample has tested
 u8[16]                                  per-track byte ❓ (0 in all samples)
-u8 n; n × { Port; u8; u8 }              🔧 ports of MPE tracks (zone?). Capture: {MIDI A}, 0, 15
-                                        (3.10 file: one extra trailing byte)
+u8 n; n × { Port; u8; u8 }              🔧 ports of MPE tracks (zone?). Capture: {MIDI A}, 0, 15.
+                                        n = 0 in every other sample, 3.10 included
 ```
 
 ### 3.1 Track (`0c 42` / `0c 43`) 🔧
@@ -135,11 +144,11 @@ The offsets are stable names for the editor even where the meaning is unknown.
   val16 @0x36                   48  🟡 note LENGTH for new notes (ticks); updated by recording (137)
   val8  @0x3f                   100 🟡 default VELOCITY   val8 @0x40  100 🟡 default CHANCE
   val8  @0x41                   23  🟡 default MATH (OFF) val8 @0x42  0 🟡 default ROLL (OFF)
-  val16 @0x48                   10000 ❓
+  val16 @0x48                   10000 🟡 time elasticity ×100 (100.00 %, manual)
   val8  @0x14                   0/1  ❓
   u8    @0x260                  track index (checked against position on load)
   u8    @0x261                  ✅ MONO EDIT (0/1)
-  opt<cstr> @0x264              instrument name ("OCTATRACK")
+  opt<cstr> @0x264              track name ("OCTATRACK"; set by the instrument def)
   val8  @0x4a                   4 ❓
   u16   @0x284                  ❓
   u8    @0x280                  ❓ (track 9: 0 → 1 between A and B)
@@ -151,9 +160,9 @@ The offsets are stable names for the editor even where the meaning is unknown.
 16 × PatternHeader (0b 35) @0x2c0 + 0x18·n   §3.2
 FxChain (12 32) @0x458                        §3.3 (includes the 8 CC knob slots)
 LaneTable (2d 33)                             §3.6
-1f 31 … @0xae8                                ❓
+1f 31 u32 @0xae8                              ❓ (0 in all samples)
 val8 @0x15                                    ❓
-8 × 2a 31 @0x294 + 4·n                        ❓
+8 × { 2a 31 u8 } @0x294 + 4·n                 ❓ (0 in all samples)
 [v19] val32 @0x10                             ✅ AFTR flag (1 on AFTR tracks; new in OS 3.22)
 ```
 
@@ -197,23 +206,25 @@ The firmware's input-port names, in UI order: `INTERNAL, MIDI IN A, MIDI IN B
 
 In memory the pattern is a **packed bitfield struct**. The serializer unpacks
 each field into its own byte or u16. Bit widths are from the shift/mask code,
-so they give each field's legal range:
+so they give each field's legal range. Meanings marked 📖 come from matching
+the widths to the manual's pattern settings (§11); the codec field name is in
+brackets:
 
 | File bytes | Width | Default | Notes |
 |---|---|---|---|
 | 0 | u8 | | pattern index (@0x14) |
-| 1 | 3 bits | 0 | ❓ (2 on track 11 pattern 1 in C) |
-| 2 | 1 bit | 1 | ❓ (0 on track 11 pattern 1 in C) |
-| 3 | 7 bits | 60 | 🟡 view / root note |
+| 1 | 3 bits | 0 | 📖 RUN mode, §12 [`run`] (2 = PING-PONG on track 11 pattern 1 in C) |
+| 2 | 1 bit | 1 | 📖 TRIG, §12 [`trig`] (0 on track 11 pattern 1 in C) |
+| 3 | 7 bits | 60 | 🟡 piano-roll scroll, UI state [`viewNote`] |
 | 4-5 | 10 bits | 16 | **length**, 🟡 in 16th steps (32 on track 9 pattern 1) |
-| 6 | 1 bit | 0 | ❓ (1 on track 9 pattern 1) |
-| 7-8 | u16 | 0 | ❓ |
-| 9-10 | u16 | ffff | ❓ |
-| 11, 12, 13 | u8 | ff | ❓ (track 4, 3.10: `04 18 05`) |
-| 14 | 1 bit | 0 | ❓ |
-| 15, 16, 17 | 4 bits each | 0 | ❓ (`06` in one sample) |
-| 18 | 7 bits | 100 | ❓ |
-| 19-20 | 10 bits | 0 | ❓ |
+| 6 | 1 bit | 0 | 📖 pattern mute? [`u_flag6`] (1 on track 9 pattern 1) |
+| 7-8 | u16 | 0 | 📖 loop start [`loopStart`] |
+| 9-10 | u16 | ffff | 📖 loop end, `ffff` = none [`loopEnd`] |
+| 11, 12, 13 | u8 | ff | 📖 PC / MSB / LSB, `ff` = none (track 4, 3.10: `04 18 05`) |
+| 14 | 1 bit | 0 | ❓ [`u_flag14`] |
+| 15, 16, 17 | 4 bits each | 0 | 📖 FOLLOW 1, FOLLOW 2 (§12), colour? [`u_nibble17`] (`06` in one sample) |
+| 18 | 7 bits | 100 | 📖 follow probability % |
+| 19-20 | 10 bits | 0 | 📖 FOLLOW LEN |
 
 Note data is not here (see §4).
 
@@ -247,7 +258,7 @@ Param:  18 34
   u8  idx                     0xFF = ON/OFF, always last
   u16 value                   stored value
   u16 value2                  live/runtime value 🟡 (differs under automation or modulation)
-  16 × opt<u16> slots         🟡 probably per-pattern values (16 patterns); 3.22 only
+  16 × opt<u16> locks         📖 per-pattern locked values (16 patterns); all absent in 3.10
   cstr name
 ```
 
@@ -383,9 +394,9 @@ u8 track_count
   u8 lane_count
     2e 32
     16 31 Target(u8[8])                  §3.5
-    opt<u16> default_value              🟡
+    opt<u16> default_value              📖 lane default value
     17 × PointList
-    opt<u16[8]>                          ❓ (one lane only: 35,82,87,92,97,107,108,127)
+    opt<u16[8]>                          📖 per-row snap values (one lane only: 35,82,87,92,97,107,108,127)
 PointList:
   03 34  u8 0  u8 flag  u8 0  u8 4       flag 0/1 ❓ (smooth vs step?)
   u32 n  n × (u16 pos_ticks, u16 value)
@@ -418,8 +429,10 @@ Curve     = 28 32 · u8 flag · u32 n · n × { u16 position; u16 value }
 
 ## 7. Runtime state is saved too
 
-A and B differ only in live state. For example, FX `value2` and the `live_off`
-flag (§3.3) change while the stored `value`s stay the same. So the file
+Apart from Mono Edit, which was switched on for tracks 1 and 4, and `@0x280`
+on track 9, samples A and B differ only in live state: FX `value2` and the
+`live_off` flag (§3.3) change while the stored `value`s stay the same
+(`paxdat diff` shows all 13 differences). So the file
 captures where the performance was when saving, not just the "document". An
 editor can probably reset `value2 = value` and clear `live_off` safely, but
 that still needs verifying on the device.
@@ -468,18 +481,18 @@ or a capture.
 | Timing | Max zoom ×48 per 16th step; envelope: "48 clock ticks = 1 step" | **192 PPQN, 48 ticks per step** ✅. Note positions and automation points are in ticks |
 | Pattern params | RUN (–– REVERSE PING-PONG RND BAR RND BEAT RND 1/16), TRIG (FREE/RESTART), LENGTH 1 step–32 bars (512 steps), PC/MSB/LSB, COLOR RGB1–8, FOLLOW 1/2 (–– STOP NEXT PREVIOUS ANY OTHER FIRST LAST RSTR) with probability, FOLLOW LEN, loop points, pattern mute | §3.2 bitfields 📖: 3-bit = RUN, 1-bit = TRIG, 10-bit = LENGTH, 3 × u8 `ff` = PC/MSB/LSB (`ff` = none), 4-bit fields = FOLLOW 1/2 and COLOR, 7-bit `100` = follow probability, 10-bit = FOLLOW LEN, u16 0 / u16 ffff = loop start/end, 1-bit = mute. The varying 7-bit `0x3c` field is likely piano-roll scroll (UI state) |
 | Track 16 | Track 16 is the **transpose (TRSP) leader** | why the FX chain special-cases index 15 (§3.3) |
-| Track settings | output port (MIDI A–D, USB DEVICE/HOST × **16 virtual cables**, CV/GATE 1–4, CV 1–4, GATE 1–4), output channel; input port (––, MIDI A–D, USB D/H, ALL ACTIVE), input channel (1–16, ALL); quantize (–– 1/64 1/32 1/24 1/16), strength %; pTRSP, pSCALE; track name; mono edit; instrument def; **time elasticity %** (per track); track type POLY / DRUM / MPE / **AFTR** | Port index of 4 bits = 16 virtual cables. `val16 @0x48 = 10000` = elasticity 100.00 %. The `opt<cstr> @0x264` is the **track name** (the instrument def sets it). Remaining `@0x18…` fields are quantize, strength, pTRSP, pSCALE, mono edit, track type and live-mode scale/key 📖 (order unconfirmed) |
+| Track settings | output port (MIDI A–D, USB DEVICE/HOST × **16 virtual cables**, CV/GATE 1–4, CV 1–4, GATE 1–4), output channel; input port (––, MIDI A–D, USB D/H, ALL ACTIVE), input channel (1–16, ALL); quantize (–– 1/64 1/32 1/24 1/16), strength %; pTRSP, pSCALE; track name; mono edit; instrument def; **time elasticity %** (per track); track type POLY / DRUM / MPE / **AFTR** | Port index of 4 bits = 16 virtual cables. `val16 @0x48 = 10000` = elasticity 100.00 %. The `opt<cstr> @0x264` is the **track name** (the instrument def sets it). Located by capture ✅: track type `@0x0c` + AFTR flag `@0x10`, mono edit `@0x261`, pSCALE `@0x287`, pTRSP `@0x286`, quantize and strength in the FX chain (§3.3). The remaining `@0x18…@0x1e` fields are probably live-mode scale/key 📖 (unconfirmed) |
 | Project settings | pSCALE on/off, key, scale, STICK (down/up/filter), time signature (upper and lower numeral), TR16 TRSP (off/TRSP/CHRD) | the 8 `val8` globals in `0d` 📖. The scale list grew over versions (firmware remap for < v11 clamps at 66) |
-| Tempo | BPM shared by both projects, with fine digits | stored from a global in `0d` (u16 1300 for 130 BPM). Whether the scale is ×10 or ×100 needs one capture |
+| Tempo | BPM shared by both projects, with fine digits | u16 at the start of `0d`, **BPM × 10** ✅ (capture: 1205 = 120.5) |
 | Project LFO A+B | wave (SINE TRI RAMP SQUARE RANDOM FLAT), SYNC, RATE 64 bars–1/128, PHASE ±180°, FLAT level | **the two `24 32` blocks** 📖 (`[0,1,60,10,0,50]`) |
 | FX locking | "lock effect parameter to current pattern"; "lock ON/OFF per pattern" | the **16 `opt<u16>` slots** in each FX param are per-pattern locks ✅ |
-| FX catalogue | ModMatrix (always first), Arpeggiator, Arpoly, Chance, Echo, Envelope, Euclid, Filter, Harmonizer, LFO, Mono, Output, Randomizer, Register, Scaler, Shaper, Spring, Swing (+ Quantizer and Project LFO outside the chain) | ids known: 0 matrix, 1 arp, 2 chance, 3 euclid, 4 filter, 5 harmonizer, 7 randomizer, 9 swing, 0x0C echo, **0x12 arpoly**. The rest (envelope, LFO, mono, output, register, scaler, shaper, spring) are unassigned among 6, 8, 0x0A, 0x0B, 0x0D–0x11. Every saved param carries its name, so FX can be identified by name |
+| FX catalogue | ModMatrix (always first), Arpeggiator, Arpoly, Chance, Echo, Envelope, Euclid, Filter, Harmonizer, LFO, Mono, Output, Randomizer, Register, Scaler, Shaper, Spring, Swing (+ Quantizer and Project LFO outside the chain) | all 18 ids known from the firmware's effect factory 🔧 (§3.3). Every saved param also carries its name |
 | ModMatrix | sources: CC 0–119, PB, AT, CV IN 1–2, Project LFO A/B, keytracking, velocity, fill. Destinations: CC, PB, AT, PC, velocity, NRPN, CC pair, CV OUT 1–4, FX param. Params: DEPTH, OFFSET, POLARITY, CONSUME | `11 33`: `15` = source, `16` = destination, f32 = DEPTH, then OFFSET / POLARITY / CONSUME packed in the two u16s 📖 |
 | Automation | destinations: CC, PB, AT, PC, velocity, NRPN, CC pair (14-bit), CV IN, CV OUT, effect param, VOID. Per-lane **default value**; **per-row snap values** (8 rows); **mute per pattern**; interpolation on/off; events stored per pattern | `opt<u16>` = default value; trailing `opt<u16[8]>` = **row snap values** ✅ (`35…127`). The per-pattern flag in each PointList header is mute or interpolation. `16 31` byte 0 = destination type 📖 |
 | Sections / song | a section = 16 pattern selections (+ mute states), named "section A…"; a song = list of (section, duration); modes PLAY / LOOP / PERFORM | `1b` = name + 16 bytes; `1d` = (section, duration) ✅ |
 | Drum lanes | per lane: INPUT note (0–127 or LINK), OUTPUT note, OUTPUT channel (TRACK CH, CH 1–16, GATE/CV/CVG 1–4); 16 lanes | the 7-byte lane record (§3.6) 📖 |
-| Notes | per note: pitch, velocity, LENGTH (1/16…∞, tick fine-tune), µTIME ±50 %, CHANCE 0–100 %, ROLL 1/8…1/256, MATH (≈ 40 conditions incl. FILL, 1ST, PRE, SYNC, NT, PS, PB, X:Y, NO FX); AFTR/MPE: per-note pressure (curve or fixed) | the 10-byte payload holds exactly these. Pitch, velocity and chance are located; **length, µTime, roll and math encodings are not** |
-| AFTR | new track type after MPE; single channel; per-note pressure curves | no separate file in firmware ⇒ probably `mpe.dat`-style curves 📖 |
+| Notes | per note: pitch, velocity, LENGTH (1/16…∞, tick fine-tune), µTIME ±50 %, CHANCE 0–100 %, ROLL 1/8…1/256, MATH (69 conditions incl. FILL, 1ST, PRE, SYNC, NT, PS, PB, X:Y, NO FX); AFTR/MPE: per-note pressure (curve or fixed) | all located ✅ (§4): µTime is folded into the start position, length is u16 ticks, Math and Roll are enum indexes (§12) |
+| AFTR | new track type after MPE; single channel; per-note pressure curves | ✅ an MPE-type track with the v19 AFTR flag; its notes and curves live in `mpe.dat` (§6) |
 | Settings | saved only when the user selects SAVE in settings | explains `settings.dat` carrying older class versions ✅; the `21`/`22` tail = **colour palette** (`palette_serde.cpp`) 📖 |
 
 ## 12. Enum reference (OS 3.22) 🔧
@@ -517,6 +530,10 @@ stored value.
 **Follow action:** 0 ––, 1 STOP, **2 PREVIOUS, 3 NEXT**, 4 ANY, 5 OTHER, 6 FIRST, 7 LAST, 8 RSTR. The firmware order differs from the manual's listing.
 
 **Track type** (`@0x0c`): 0 POLY, 1 MPE, 2 DRUM. AFTR = 1 + AFTR flag (`@0x10`).
+
+**Project LFO wave** (`24 32` first field) 📖: 0 SINE, 1 TRIANGLE, 2 RAMP, 3 SQUARE, 4 RANDOM, 5 FLAT. Manual order; only 0 has been seen.
+
+**Note names:** the device numbers octaves from 0, so pitch 0 = C0, 60 = C5 and 127 = G10.
 
 **Port kind:** 0 MIDI DIN (A–D), 1 USB DEVICE (cable 1–16), 2 USB HOST (cable 1–16).
 

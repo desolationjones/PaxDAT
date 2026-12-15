@@ -151,7 +151,7 @@ class-byte write followed by a version-byte write), then spot-checked by hand.
 | Class | v (3.22) | Seen | Meaning |
 |---|---|---|---|
 | `00` | 1 | 1 | note list (notes.dat) |
-| `02` | 2 | n/a | ❓ |
+| `02` | 2 | 2 | drum event list (drums.dat) |
 | `03` | 4 | 4 | automation point list |
 | `05` | 2 | 2 | notes.dat root |
 | `06` | 2 | 2 | drums.dat root |
@@ -174,13 +174,13 @@ class-byte write followed by a version-byte write), then spot-checked by hand.
 | `1b` / `1c` | 3 / 1 | same | song section / section list |
 | `1d` / `1e` | n/a / 1 | 1 / 1 | song entry / song list |
 | `1f` | 1 | 1 | ❓ per-track object |
-| `21` / `22` | 5 / 2 | **4** / 2 | settings.dat tail (not decoded yet) |
+| `21` / `22` | 5 / 2 | **4** / 2 | settings.dat tail: colour palette (`palette_serde.cpp`), not decoded yet |
 | `23` | 1 | n/a | calibration.dat |
-| `24` | 2 | 2 | ❓ project-level (×2) |
+| `24` | 2 | 2 | Project LFO A / B (×2) |
 | `25` | 1 | 1 | ❓ per-track list of targets |
 | `26` | 2 | 2 | mpe.dat root |
-| `27` / `29` | 1 / 1 | n/a | MPE note list / MPE note with 3 expression curves |
-| `28` | 2 | n/a | ❓ |
+| `27` / `29` | 1 / 1 | 1 / 1 | MPE note list / MPE note with 3 expression curves |
+| `28` | 2 | 2 | MPE expression curve |
 | `2a` | 1 | 1 | ❓ per-track (×8) |
 | `2b` / `2c` | 3 / 4 | same | track inputs / track output |
 | `2d` | 3 | 3 | drum-lane table |
@@ -235,8 +235,8 @@ class-byte write followed by a version-byte write), then spot-checked by hand.
 
 | Question | Where to look |
 |---|---|
-| Remaining note bytes: 3 (flags beyond bit 0), 7, and confirming roll at byte 10 | Step-edit setters; the sequencer's roll scheduling |
+| Remaining note bits: byte 3 bits 1–7 and byte 7 on poly notes (probably padding; preserved). Roll at byte 10 and the drum lane at byte 7 are confirmed by capture | Step-edit setters |
 | Meaning of each track field at `@0x18…@0x4a` | The track-settings UI, where each menu label leads to its offset |
-| Remaining enums: output type, port kinds, mod-source numbering, scales | UI string tables next to the code that indexes them |
+| Remaining enums: output type, CV/gate output numbering, mod-source numbering (port kinds and scales are done, FORMAT §12) | UI string tables next to the code that indexes them |
 | Size of the shared arena, for an editor-side memory estimate | Arena initialisation (`0x2403e0xx` pools) |
 | Update path and integrity checks | The H7 bootloader (not in `hapax.bin`; needs a flash dump). The co-processor image (`re-work/carved/boot_0x08000000.bin`, misnamed) |

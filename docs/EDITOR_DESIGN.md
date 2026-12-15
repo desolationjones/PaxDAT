@@ -23,7 +23,8 @@ is already confirmed.
 **Non-goals for now**
 
 - Real-time MIDI or sync with the device.
-- Writing drum, MPE or AFTR data before sample captures confirm the layouts.
+- Writing drum, MPE or AFTR data before phase 3. Capture 102726A confirmed the
+  layouts, but only from one small capture.
 - Firmware modification. That is a separate track (FIRMWARE_NOTES §6).
 
 ## 2. Constraints learned from the firmware
@@ -37,7 +38,7 @@ is already confirmed.
 | The device writes with *create-always* and no atomic rename. | The editor must never edit in place on the only copy. It writes to a temp file and renames, and keeps backups. |
 | Saves include runtime state (FX live values, live on/off). | Offer "normalize performance state" (`value2 := value`) as an explicit option. Default: preserve. |
 | The project name is the folder name; instrument definitions are reloaded from `.txt` on load. | Rename a project = rename its folder. Lane tables in `project.dat` must stay consistent with the referenced `.txt`. |
-| Fixed RAM pools hold notes, points and MPE data. | Edits that exceed device capacity must be blocked. Limits still need extracting (FIRMWARE_NOTES §8). |
+| Notes, points and MPE data share one growable RAM arena ("MEMORY FULL"). | Edits that exceed device capacity must be blocked. The arena size still needs extracting (FIRMWARE_NOTES §8, §9). |
 
 ## 3. Architecture
 
@@ -133,7 +134,7 @@ Rules:
 1. **Structural.** Every value fits its bit width and enum. Arrays have the
    firmware counts: 16 tracks, 16 patterns, 8 FX slots, 17 lists.
 2. **Semantic.** Port kinds and index ranges, MIDI channel 0–15, note positions
-   inside the pattern length (192 PPQN, 48 ticks per step 🟡), sorted note lists.
+   inside the pattern length (192 PPQN, 48 ticks per step ✅), sorted note lists.
 3. **Capacity.** Note and automation-point budgets per device pool, once extracted.
 4. **Consistency.**
    - The track's instrument-def file exists on the card.
@@ -196,6 +197,12 @@ Phase 0 needs no further reverse engineering and can start immediately.
 - `packages/cli`: `inspect`, `diff`, `roundtrip`.
 - `apps/web`: React inspector, verified in headless Firefox against the samples.
 
+The phase 0 codec is hand-written mirror pairs of reader and writer functions,
+one pair per class, and reads only the versions seen so far (track v18/v19,
+`settings.dat` groups v1). The declarative class registry, migrations and
+target profiles in §3.2 aren't built yet, and neither are the CLI's
+`normalize`, `validate`, `export-json` and `import-json` commands.
+
 ## 6. Repository layout (proposed)
 
 ```
@@ -215,19 +222,22 @@ Samples/         local test projects (git-ignored until the golden set exists)
 2. **Platform:** browser-first, with Firefox as the primary browser. Storage
    uses the download flow in §3.1 and §3.5.
 3. **Samples in git:** not yet. A purpose-built set of golden samples will be
-   designed together later (see `FORMAT.md` §11 for the capture list). Until
+   designed together later (see `FORMAT.md` §13 for the capture list). Until
    then, golden tests run locally against `Samples/`.
 
 ## 8. Next reverse-engineering items, by editor phase
 
+Done since this list was written: the USB port index, the per-pattern FX
+slots (locks), the note payload, the `drums.dat` and `mpe.dat` layouts, and the
+v19 track field (AFTR flag). See `FORMAT.md` §13.
+
 - **Phase 1:**
-  - output-type enum and USB/CV index meaning;
-  - track field semantics at `@0x18…@0x4a`, from the track-settings UI;
-  - meaning of the `value2` and per-pattern slots in FX parameters.
+  - output-type enum (CV/gate branch);
+  - the remaining track fields at `@0x18…@0x1e`, `@0x2b`, `@0x14`, `@0x15`, `@0x4a`;
+  - confirming on the device that `value2` can be reset to `value`.
 - **Phase 2:**
-  - note payload bit layout (step-edit setters, MIDI-file exporter);
-  - pattern-header fields;
-  - capacity limits.
+  - pattern-header fields still marked 📖 or ❓ (`FORMAT.md` §3.2);
+  - capacity limits (arena size).
 - **Phase 3:**
-  - `drums.dat` and `mpe.dat` serializers (writers already located);
-  - the new v19 track field.
+  - which MPE curve is pressure and which is timbre;
+  - drum lanes routed to CV/gate outputs.
