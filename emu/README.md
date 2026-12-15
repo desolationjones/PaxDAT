@@ -1,0 +1,53 @@
+# Hapax emulator (Renode)
+
+Runs the unmodified OS 3.22 firmware on an emulated STM32H743. Design and
+phases: `docs/EMULATOR_DESIGN.md`. You supply the firmware; nothing from it is
+in this repo.
+
+## Setup
+
+1. **Renode 1.17.1**, portable Linux build, unpacked to `re-work/tools/renode`
+   (git-ignored):
+
+   ```sh
+   curl -LO https://github.com/renode/renode/releases/download/v1.17.1/renode-1.17.1.linux-portable.tar.gz
+   # sha256 ac94177678f0ad8f76f0a95bb1b8ad666b448d9a71545b1a06c80b3a847f8d9c
+   mkdir -p re-work/tools/renode
+   tar -xzf renode-1.17.1.linux-portable.tar.gz -C re-work/tools/renode --strip-components=1
+   ```
+
+2. **App image**: the first 0x172CF8 bytes of `hapax.bin` (FIRMWARE_NOTES §2):
+
+   ```sh
+   mkdir -p re-work/carved
+   head -c $((0x172CF8)) "Target Firmware/hapax.bin" > re-work/carved/app_0x08020000.bin
+   ```
+
+3. **SD card**: a FAT32 image with your Hapax folder copied into `/HAPAX`
+   (needs `dosfstools` and `mtools`). The emulator writes to the card, so run
+   it on a copy:
+
+   ```sh
+   emu/scripts/mkcard.sh "Samples/OS 3.22" re-work/card.img
+   cp --sparse=always re-work/card.img re-work/card-run.img
+   ```
+
+## Run
+
+```sh
+emu/scripts/probe.sh 3        # run 3 emulated seconds; print PC/SP/LR and a warning summary
+re-work/tools/renode/renode -e 'include @emu/scripts/hapax_h7.resc; start'   # interactive monitor
+```
+
+If the PC ends at `0x080F4CC0`, the firmware hit a `BKPT` assertion.
+`probe.sh` then prints the stacked frame, whose `pc` is the failed check.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `platforms/stm32h743.repl` | Renode's H743 description, vendored and adapted (DMA model, ADC1/ADC2 split) |
+| `platforms/hapax_h7.repl` | board level: DBGMCU, ADC2, SPI1/2/3/5/6 |
+| `peripherals/PaxSTM32DMA.cs` | stream DMA with circular, double-buffer and half-transfer support |
+| `scripts/hapax_h7.resc` | builds the machine, loads the app at `0x08020000`, attaches the card |
+| `scripts/probe.sh`, `scripts/mkcard.sh` | run-and-report helper, card-image builder |

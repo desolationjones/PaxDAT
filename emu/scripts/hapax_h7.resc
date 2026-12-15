@@ -1,0 +1,25 @@
+# Boot the Hapax H7 application without its bootloader (EMULATOR_DESIGN §4.1).
+# Usage: renode -e '$app=@/path/to/app_0x08020000.bin; include @emu/scripts/hapax_h7.resc'
+
+:name: Hapax H7
+:description: STM32H743 running the OS 3.22 application image
+
+$app?=@re-work/carved/app_0x08020000.bin
+
+include @emu/peripherals/PaxSTM32DMA.cs
+
+mach create "h7"
+machine LoadPlatformDescription @emu/platforms/hapax_h7.repl
+
+sysbus LoadBinary $app 0x08020000
+
+# SD card: a FAT32 image built with emu/scripts/mkcard.sh. Persistent, so the
+# firmware's saves land in the image file; point $card at a scratch copy.
+$card?=@re-work/card-run.img
+$cardSize?=0x100000000
+machine SdCardFromFile $card sysbus.sdmmc $cardSize true
+# Stand in for the bootloader: the core fetches SP and PC from the app's vector table.
+cpu VectorTableOffset 0x08020000
+
+logLevel 2
+sysbus LogAllPeripheralsAccess false

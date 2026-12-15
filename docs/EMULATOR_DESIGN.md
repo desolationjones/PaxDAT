@@ -233,6 +233,19 @@ that bit. This is the main work of E0.
 | **E5: Firmware workflow** | patch → build image → run; trace and coverage tools; automated regression tests | a deliberately patched string or behaviour shows up in the emulator, and the test suite passes on stock firmware |
 | later | USB device and host | |
 
+**Status (2026-12-15): E0 done, E1 started** (`emu/README.md`).
+- The stock app boots in Renode without the bootloader. It initialises clocks,
+  SDRAM, ADCs, DMA and SPI1–6, then runs its main loop at roughly real-time speed.
+- It mounts the FAT32 card image, reads `settings.dat` and loads the project
+  named in `AUTO.LOAD`: the project's strings are in emulated SDRAM afterwards.
+- Fixes so far: a DBGMCU ID stub; a separate ADC2 instance (the stock model only
+  covers ADC1); our own stream DMA model, because the stock one has no circular
+  or double-buffer mode and crashed on the firmware's circular ADC DMA; models
+  for SPI1/2/3/5/6.
+- SPI4 sends hundreds of screen transfers per second; decoding them is the next
+  step of E1. SPI1 carries constant half-duplex traffic and is a candidate for
+  the LED driver.
+
 E0 and E1 need no further hardware information. E2 needs the panel layout,
 and E4 the analogue front-end details. The OLED module markings speed up E1
 but aren't strictly needed.
