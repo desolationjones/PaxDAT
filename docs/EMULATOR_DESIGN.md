@@ -259,9 +259,13 @@ Done in `emu/peripherals/PaxSSD1322.cs`.
   pop-up. The constant half-duplex traffic on SPI1 is the screen refresh;
   SPI4 carries the HT16D35A LED driver.
 - **Virtual panel:** a browser page (`emu/live/`) shows the live screens with
-  all encoders, pads and buttons laid out from `PANEL.md`. Control events
-  are logged, ready for the E2 input model; LEDs render from a state file once
-  the HT16D35A model exists.
+  all encoders, pads and buttons laid out from `PANEL.md`. LEDs render from a
+  state file once the HT16D35A model exists.
+- **Panel input (E2, inputs done):** `PaxPanelInput.cs` models the '151 bank from
+  the firmware's scan routine. Every button, pad and encoder (turn, push and
+  push-and-turn) drives the real firmware from the virtual panel. The owner
+  confirmed the full mapping against the device's behaviour (`PANEL.md`).
+  Remaining for E2: the HT16D35A LED model.
 
 E0 and E1 need no further hardware information. E2 needs the panel layout,
 and E4 the analogue front-end details. The OLED module markings speed up E1

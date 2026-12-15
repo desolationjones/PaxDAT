@@ -174,30 +174,23 @@ GPIO data line per '151 is then read:
   52, 53, 73, 72, 58 and 59 (slots 0–8).
 - **Mapping file:** the emulator's control map is `emu/live/panel-map.json`.
 
-Button indexes found by pressing each one in the emulator (✅ = screen reaction
-confirms it; 🟡 = inferred from position in the scan, needs a hands-on check):
+Button indexes, found by pressing each one in the emulator and then confirmed by
+the owner on the virtual panel (2026-12-15):
 
-| Index | Control | | Index | Control | |
-|---|---|---|---|---|---|
-| 0 | Play | ✅ playhead | 32 | D-pad Down | 🟡 note view −6 |
-| 1–5 | Stop, Rec, Delete, Paste, Copy | 🟡 | 33 | D-pad Left | 🟡 |
-| 6 | Algo | ✅ | 34 | − | ✅ length ÷2 |
-| 7 | 2ND | ✅ owner | 35, 36 | Snapshot, Fill | 🟡 |
-| 8–23 | Tracks 1–16 | ✅ | 37, 38, 39 | Settings, Pattern, Live | ✅ |
-| 24–31 | Row buttons 1–8 (bottom to top) | ✅ | 40 | D-pad Right | 🟡 view change |
-| 60 | all | ✅ owner | 41 | D-pad Up | 🟡 note view +6 |
-| 61 | proA | 🟡 | 42 | + | ✅ length ×2 |
-| 62 | proB | ✅ owner | 43 | Undo | 🟡 |
-| | | | 44, 45, 46 | BPM, Effects, Autom | ✅ |
-| | | | 47 | Step | 🟡 already active |
+| Index | Control | Index | Control |
+|---|---|---|---|
+| 0–7 | Play, Stop, Rec, Delete, Paste, Copy, Algo, 2ND (left column, bottom to top) | 32, 33 | D-pad Down, Left |
+| 8–23 | Tracks 1–16 | 34–39 | −, Snapshot, Fill, Settings, Pattern, Live (left navigation column, bottom to top) |
+| 24–31 | Row buttons 1–8 (bottom to top) | 40, 41 | D-pad Right, Up |
+| 54 | mute | 42–47 | +, Undo, BPM, Effects, Autom, Step (right navigation column, bottom to top) |
+| 60 | all | 61, 62 | proA, proB |
 
-Not found yet: **mute**. The best candidate is 54, the only scanned index with no
-known function; otherwise one of the 🟡 guesses 33, 40 or 61. Pads are mapped
-P*n* → pad index *n* − 1 (unverified).
-
-**Encoders (confirmed on the virtual panel):** E1–E8 are slots 1–8 and E9 (menu) is
-slot 0, on the separate PJ14/PJ15 lines. Clockwise runs the quadrature sequence
-backwards relative to the model's first guess.
+- **Pads:** P*n* → pad index *n* − 1 (column-major from the bottom left) ✅.
+- **Encoders:** E1–E8 are slots 1–8 and E9 (menu) is slot 0, on the separate PJ14/PJ15
+  lines ✅. Clockwise runs the quadrature sequence backwards relative to the model's
+  first guess.
+- **Spare:** indexes 55, 68 and 69 are never scanned, so they have no
+  button.
 
 ## Open questions
 

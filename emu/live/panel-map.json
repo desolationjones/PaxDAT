@@ -186,5 +186,6 @@
 "enc6": "enc:6",
 "enc7": "enc:7",
 "enc8": "enc:8",
-"enc9": "enc:0"
+"enc9": "enc:0",
+"mute": "button:54"
 }
