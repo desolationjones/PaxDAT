@@ -1,0 +1,250 @@
+# PaxDAT: Hapax emulator design
+
+Status: proposal (2026-12-15). Goal chosen: **run the unmodified OS 3.22
+firmware** (`hapax.bin`) on emulated hardware, so that firmware changes can be
+tested before they touch a device, and so that a future custom firmware has a
+test bench from day one.
+
+Inputs: the firmware findings in `FIRMWARE_NOTES.md` and a visual inspection of
+the circuit boards (chip markings below). Like the firmware itself, the
+emulator never ships Squarp code: you supply your own `hapax.bin`.
+
+---
+
+## 1. Goals and non-goals
+
+**Goals**
+
+1. Boot the stock H7 application and reach the normal UI on two emulated OLED
+   screens.
+2. Load and save projects on an emulated SD card, so that files written by the
+   editor can be checked exactly as the device would load them.
+3. Drive the UI from a virtual front panel: pads, buttons, encoders and LEDs.
+4. Run the co-processor image as well, so MIDI goes in and out through the
+   firmware's own code path, and connect it to real MIDI ports on the host.
+5. Make patched firmware as easy to run as stock firmware, with tracing and a
+   debugger.
+
+**Non-goals for now**
+
+- Cycle-accurate timing. Musical timing has to be steady, not cycle-exact (§6).
+- Emulating the H7 bootloader. It isn't in `hapax.bin` (§4.1).
+- USB host and USB device at the protocol level. They come last (§7).
+- Audio. The Hapax produces none.
+
+## 2. Hardware inventory
+
+| Part | Marking | What it is | Role (source) |
+|---|---|---|---|
+| Main MCU | STM32H743BIT6 | Cortex-M7, 2 MB flash, 1 MB RAM, LQFP208. **No crypto/hash unit**: that's the H753 | sequencer, UI, SD card, screens, panel (firmware) |
+| Co-processor | STM32F205RCT7 | **Cortex-M3** (no FPU), 256 KB flash, 96 KB SRAM (stack top `0x20018000` ✅), LQFP64 | MIDI DIN ports and USB device/host: 5 U(S)ARTs + USB OTG referenced, plus SPI1/SPI3 (firmware) |
+| SDRAM | ISSI IS42S32800J-7TLI | 256 Mbit = **32 MB**, 32-bit bus, 143 MHz | on the H7 FMC; "SDRAM FAIL" self-test (firmware) |
+| Screens | not yet read | two OLED modules | on SPI4 with double buffering ("SPI4 BUFFER 1/2 ERROR", "Screen ChipSelect wrong screen ID") |
+| Panel inputs | TI SN74HC151 (20+) | 8-to-1 digital multiplexers | button/pad/encoder scanning: shared select lines, one data line each |
+| Panel LEDs | Holtek HT16D35A | RGB LED matrix driver | pad and button LEDs; bus to confirm (no I2C use found in the firmware) |
+| Panel link | 50-conductor FPC + power ribbon | | panel ICs wired straight to the H7 (no panel MCU seen) |
+| CV out | TI DAC8554 | quad 16-bit SPI DAC | CV 1–4 |
+| Gate/MIDI out buffers | TI '244 octal buffer | | gates 1–4 from GPIO; probably also the MIDI DIN outputs |
+| CV in | Microchip MCP3202 (🟡 marking barely legible) | 2-channel 12-bit SPI ADC | CV IN 1–2 (the mod-matrix sources) |
+| Debug | 10-pin Tag-Connect footprint near the H7 | SWD | none found near the F205 |
+
+The H7's own ADC1/2/3 are referenced too. What they measure is still open: the
+pads, a battery or a supply rail are all candidates.
+
+## 3. Architecture
+
+```
+┌──────────────── Host front end (browser or desktop) ─────────────────┐
+│  2 × OLED view · pads + LEDs · buttons · encoders · CV/gate meters   │
+│  host MIDI ports (Web MIDI / ALSA / CoreMIDI) · SD image picker       │
+└───────────────▲───────────────────────────────────────▲──────────────┘
+                │ panel events / frames, LED state       │ MIDI bytes
+┌───────────────┴───────────────────────────────────────┴──────────────┐
+│ Emulation (Renode, two machines, one virtual clock)                  │
+│                                                                      │
+│  ┌──────────── H743 ────────────┐  link  ┌──────── F205 ──────────┐   │
+│  │ Cortex-M7 + FPU, flash, RAM  │◀──────▶│ Cortex-M3, flash, RAM  │   │
+│  │ RCC/PWR (stubs), GPIO, EXTI  │ (SPI?) │ RCC, GPIO, U(S)ART ×5  │   │
+│  │ DMA1/2, BDMA, MDMA, DMAMUX   │        │ USB OTG (late)         │   │
+│  │ FMC → SDRAM 32 MB            │        └────────────────────────┘   │
+│  │ SDMMC1 → SD card (image)     │                                    │
+│  │ SPI4 → OLED ×2               │                                    │
+│  │ SPI/GPIO → HT16D35A, '151s   │                                    │
+│  │ SPI → DAC8554, MCP3202       │                                    │
+│  └──────────────────────────────┘                                    │
+├──────────────────────────────────────────────────────────────────────┤
+│ Tooling: GDB stub · access tracer · unmapped-access log · snapshots  │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+### 3.1 Why Renode
+
+- It runs **several machines on one virtual clock** and connects them, which
+  the H7 + F205 pair needs.
+- It ships STM32 platform descriptions for both families. We extend them
+  instead of starting from nothing. How complete the H7 peripherals are
+  (SDMMC, FMC, MDMA/BDMA, DMAMUX) gets checked in phase E0.
+- Peripherals can be added in C# (fast, typed) or Python (quick experiments)
+  without rebuilding Renode. Board wiring goes in a `.repl` file.
+- It has a GDB server, execution tracing, and logging of accesses to
+  unimplemented peripherals. Those are what we need to find out what is
+  missing.
+
+Alternatives:
+- **QEMU** has an STM32F205 machine (`netduino2`), which is a useful reference
+  for the co-processor, but it has no H7 and doesn't co-simulate two
+  machines.
+- A **custom Unicorn harness** gives full control but means writing every
+  peripheral and the scheduler ourselves.
+
+Renode remains the base unless E0 shows a blocker.
+
+### 3.2 Repository layout
+
+```
+emu/
+  platforms/   hapax_h7.repl, hapax_f2.repl, hapax.resc (wiring, memory map, boot)
+  peripherals/ C# models: OLED, HT16D35A, HC151 scan, DAC8554, MCP3202, link, SD
+  frontend/    panel UI (reuses apps/web components where useful)
+  tests/       Robot Framework tests (Renode's native test runner)
+```
+
+`hapax.bin`, carved images and SD images stay out of git, like `re-work/`.
+
+## 4. Key problems and how to approach them
+
+### 4.1 Boot without the bootloader
+
+The H7 bootloader occupies the first 128 KB sector and isn't in `hapax.bin`.
+The emulator loads the carved app at `0x08020000` and starts it the way a
+bootloader would: set VTOR, take SP and the reset vector from the app's vector
+table, then jump.
+
+Risk: the real bootloader may leave clocks, the MPU, caches or RAM in a state
+the app relies on. Mitigations:
+- watch for early faults or polling loops in E0;
+- if needed, read the state at app entry from the real device over SWD
+  (§4.6) and reproduce it.
+
+### 4.2 Clocks and polling loops
+
+HAL code waits for PLL lock, oscillator-ready and peripheral-ready flags. The
+RCC/PWR models must report "ready" immediately. Every loop that spins on a
+status bit gets found from the access log, and its peripheral model then sets
+that bit. This is the main work of E0.
+
+### 4.3 SD card
+
+- SDMMC1 with DMA, backed by a **FAT32 image file**.
+- A helper builds the image from a folder (for example `Samples/OS 3.22/`
+  placed under `/HAPAX/`) and extracts it again afterwards.
+- This is where the emulator pays off for the editor (§5): PaxDAT output can
+  be loaded by the real firmware code, and the emulator's own saves can be
+  compared with the device's.
+
+### 4.4 Screens
+
+- Controller unknown until the module markings are read. The firmware's
+  init command sequence on SPI4 will identify it: SSD13xx-family controllers
+  have characteristic opcodes.
+- The model decodes column/row address commands and pixel data into one
+  framebuffer per screen, selected by the chip-select line
+  (`Screen ChipSelect wrong screen ID` shows two IDs).
+- **Oracle:** the firmware can save screenshots ("SCREENSHOT SAVED"). Comparing a
+  device screenshot with an emulator frame of the same screen validates the
+  model pixel for pixel.
+
+### 4.5 Front panel
+
+- **Inputs:** the '151s share select lines (A/B/C from H7 GPIOs). Each output
+  feeds one H7 GPIO input. The model holds a matrix of virtual switch states
+  and answers GPIO reads according to the current select value. Encoders are
+  two switch bits each, with quadrature sequences generated by the front end.
+  The mapping from mux input to physical control comes from your layout
+  description plus a "press one control, watch which bit changes" session in
+  the emulator.
+- **LEDs:** model the HT16D35A's command set (display RAM writes,
+  brightness), then render its RAM as pad and button colours. Its bus (SPI,
+  I2C or bit-banged GPIO) gets confirmed from the init code.
+
+### 4.6 Co-processor and link
+
+- **Finding the link** comes first in E3. On the F205 side, SPI1 or SPI3 are
+  the candidates. On the H7 side, it's whichever SPI isn't screens, DAC, ADC
+  or LEDs. The protocol (framing, MIDI packets, port numbers, any status or
+  heartbeat) is read from both images. "NO SCREENS+PADS" and "DEBUG ENABLED"
+  hint at modes that may help.
+- **MIDI DIN** is modelled at the UART byte level and bridged to host MIDI
+  ports. Each emulated port (A–D in, A–D out) appears as one host port.
+- **Fallback:** if the F205 is too hard early on, a stand-in model can speak
+  the H7 side of the link directly. That would unblock MIDI for the H7, but
+  it loses fidelity, so it's only a stepping stone.
+
+### 4.7 CV/gate
+
+- DAC8554: decode the 24-bit SPI frames into four channel values. With
+  `calibration.dat` they can be shown as volts.
+- MCP3202: answer conversions from front-end sliders.
+- Gates: GPIO levels.
+
+### 4.8 Validation against the real device
+
+- **SWD on the H7** (Tag-Connect TC2050 cable + ST-Link or J-Link): first read the
+  option bytes to learn the read-protection (RDP) level.
+  - Level 0: the bootloader and live register state can be dumped. This
+    answers §4.1 and the update-integrity question from FIRMWARE_NOTES §6.
+  - Level 1: memory can't be read through the debugger. **Never lower RDP
+    from 1 to 0: that mass-erases the flash.**
+- **Behavioural oracles:**
+  - project files saved by both;
+  - screenshots;
+  - MIDI output captured from both for the same project and transport actions.
+
+## 5. What the editor gains
+
+- Device-equivalent loading of PaxDAT output without risking a card. "SD
+  ERROR: CORRUPTED FILE" in the emulator is the same check the device makes.
+- Fully automated device round trips (EDITOR_DESIGN §4.3): load, save, diff.
+- A way to read the remaining unknown fields: change one in a file, load it,
+  and watch which UI value or MIDI output changes.
+
+## 6. Timing
+
+- The firmware's clock comes from hardware timers (TIM2/3/5 are referenced).
+  Renode's virtual time keeps them consistent with each other, so the
+  sequencer runs correctly in emulated time.
+- For live use, the emulation must keep pace with real time and MIDI output
+  is timestamped in virtual time. A late burst then plays out steadily rather
+  than in clumps. External MIDI clock input is fed in at the matching virtual
+  time.
+- Measuring how many instructions run per tick in E1 tells us whether real
+  time is reachable for the H7 at 480 MHz. If it isn't, offline uses (file
+  checks, tests, MIDI rendering) still work, just slower than real time.
+
+## 7. Phases
+
+| Phase | Scope | Done when |
+|---|---|---|
+| **E0: Boot** | H7 only; memory map incl. SDRAM; RCC/PWR/GPIO stubs; unmapped-access log; GDB | the app runs past clock and SDRAM init without faults and reaches the SD mount call |
+| **E1: Storage + screens** | SDMMC + FAT image; OLED controller model; frame viewer | the boot screen renders; a sample project loads; saving it gives byte-identical files (checked with `paxdat roundtrip`/`diff`) |
+| **E2: Panel** | '151 scan, encoders, HT16D35A; interactive front end | you can navigate menus and edit notes with virtual controls; LEDs match the device |
+| **E3: Co-processor + MIDI** | F205 machine; inter-chip link; UART MIDI bridged to host ports | a pattern plays to a host synth; MIDI in records notes |
+| **E4: CV/gate** | DAC8554, gates, MCP3202 | CV/gate tracks drive meters; CV IN modulates |
+| **E5: Firmware workflow** | patch → build image → run; trace and coverage tools; automated regression tests | a deliberately patched string or behaviour shows up in the emulator, and the test suite passes on stock firmware |
+| later | USB device and host | |
+
+E0 and E1 need no further hardware information. E2 needs the panel layout,
+and E4 the analogue front-end details. The OLED module markings speed up E1
+but aren't strictly needed.
+
+## 8. Open questions
+
+| # | Question | How to answer |
+|---|---|---|
+| 1 | OLED controller and resolution | module markings, or the SPI4 init sequence |
+| 2 | Panel layout: which control sits on which mux input | your layout description + a probe session in E2 |
+| 3 | HT16D35A bus and wiring to the pads | firmware init code; datasheet |
+| 4 | H7 ↔ F205 link and protocol | both images, E3 |
+| 5 | What the H7 ADCs measure | firmware; board traces |
+| 6 | H7 read protection level; bootloader contents | SWD (§4.8) |
+| 7 | How the F205 gets programmed (ROM bootloader driven by the H7, or by the H7 bootloader) | firmware; trace from the F205's BOOT0/NRST pins |

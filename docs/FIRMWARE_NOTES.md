@@ -54,21 +54,26 @@ was the better path.
    |---|---|
    | `0x000000–0x172CF8` | application, linked at `0x08020000` |
    | up to `0x1E0000` | `DE AD C0 DE` filler |
-   | `0x1E0000–end` | **second vector table** (SP `0x20018000`, reset `0x0800CC11`): firmware for a **second, F4-class microcontroller** (see item 4), linked at `0x08000000` |
+   | `0x1E0000–end` | **second vector table** (SP `0x20018000`, reset `0x0800CC11`): firmware for the **STM32F205 co-processor** (see item 4), linked at `0x08000000` |
 
    The file isn't a flash image: placed at `0x08020000`, the tail would run past
    the end of 2 MB of flash. It's an **update container** that the device's
    bootloader unpacks. The H7 app never references the tail.
 
-4. **MCU family** (corrected). The app is an **STM32H7 (Cortex-M7)**. It
-   references the H7 RCC (`0x58024400`), the H7 flash controller
-   (`0x52002000`), and AXI SRAM at `0x2400xxxx` (≈ 5,800 references), plus
-   SRAM1–4 at `0x30…`/`0x38…`. The embedded second image uses **F4** peripheral
-   addresses: RCC `0x40023800`, flash controller `0x40023C00`, 96 KB stack top.
-   It's probably a co-processor, for example for the panel or USB host. The
-   source folder name `f2` is a project or board name, not the chip. An earlier
-   version of these notes called the tail image "the bootloader" and the chip
-   "F2/F4"; both were wrong.
+4. **MCU family** (confirmed by the board markings). The app runs on an
+   **STM32H743BIT6** (Cortex-M7). It references the H7 RCC (`0x58024400`), the
+   H7 flash controller (`0x52002000`), and AXI SRAM at `0x2400xxxx` (≈ 5,800
+   references), plus SRAM1–4 at `0x30…`/`0x38…`. The H743 has no crypto or hash
+   unit (the H753 does).
+
+   The embedded second image runs on the **STM32F205RCT7** co-processor
+   (Cortex-M3, no FPU). F2 and F4 share peripheral addresses (RCC `0x40023800`,
+   flash controller `0x40023C00`), and its 96 KB stack top matches the F205RC's
+   SRAM. The image drives five U(S)ARTs and USB OTG (strings "HAPAX midi USB",
+   `stm32_usb/dev`, `stm32_usb/hos`), so it handles **MIDI DIN and USB device/host**.
+   The H7 app references neither UARTs nor USB. Earlier versions of these
+   notes called the tail image "the bootloader" and then "F4-class"; both were
+   wrong. Board inventory: `EMULATOR_DESIGN.md` §2.
 5. **Build information leaks.** There are GCC/newlib paths for two toolchains
    (`arm-13`, `arm-15`) and source paths such as
    `…/Hapax-release-3.22/f2/src/serde/project_save_load.cpp`. These give the
@@ -195,7 +200,9 @@ class-byte write followed by a version-byte write), then spot-checked by hand.
   about the bootloader. (An earlier version of these notes drew a conclusion
   from the wrong image.)
 - Before any modification:
-  - obtain or dump the H7 bootloader (SWD, if the board exposes it);
+  - obtain or dump the H7 bootloader. The board has a 10-pin Tag-Connect
+    SWD footprint near the H7. Check the RDP level first, and never lower it
+    from 1 to 0, because that mass-erases the flash;
   - confirm a recovery path (STM32H7 ROM DFU through BOOT0, or SWD);
   - keep the stock image.
 
