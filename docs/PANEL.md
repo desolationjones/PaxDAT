@@ -162,13 +162,13 @@ GPIO data line per '151 is then read:
 | Buttons | PC15 PI11 PI12 PI13 PI14 PC4 PA7 PA6 PJ0 PI15 | `line × 8 + channel`, 0–79 |
 | Pads | PA5 PA4 PA3 PH4 PA2 PA1 PA0 PC3 PC2 PC1 PC0 PF10 PF9 PF8 PF7 PF6 | `line × 8 + channel`, 0–127 |
 
-- **Polarity:** inputs are active low, except the encoder push switches, which are
-  active high (idle low). Two pieces of evidence: the boot-time key check
-  (`FUN_080f894c`) treats a high push as "held at power-up" and selects a test mode,
-  and the encoder decoder tags each turn with the push state, where low gives a plain
-  turn. Holding the pushes high only after boot broke turning on the virtual panel.
-  Not every channel of the PA7, PA6, PJ0 and PI15 lines is scanned as a button:
-  55, 68 and 69 are never read.
+- **Polarity:** buttons and encoder pushes are **active high** (idle low); pads
+  are active low. Confirmed by the owner on the virtual panel. With buttons modelled
+  active-low, the firmware saw every button held: 2ND + a click on Live opened the
+  Scale/Chord selector, which needs Live held. The boot-time key check
+  (`FUN_080f894c`) also treats a high encoder push as "held at power-up". Not every
+  channel of the PA7, PA6, PJ0 and PI15 lines is scanned as a button: 55, 68 and 69
+  are never read.
 - **Encoders:** the quadrature lines sit on fixed channels of the PA7, PA6, PJ0
   and PI15 lines, plus PJ14/PJ15. Encoder slot pushes are button indexes 63, 67, 66,
   52, 53, 73, 72, 58 and 59 (slots 0–8).
@@ -182,17 +182,17 @@ confirms it; 🟡 = inferred from position in the scan, needs a hands-on check):
 | 0 | Play | ✅ playhead | 32 | D-pad Down | 🟡 note view −6 |
 | 1–5 | Stop, Rec, Delete, Paste, Copy | 🟡 | 33 | D-pad Left | 🟡 |
 | 6 | Algo | ✅ | 34 | − | ✅ length ÷2 |
-| 7 | 2ND | 🟡 | 35, 36 | Snapshot, Fill | 🟡 |
+| 7 | 2ND | ✅ owner | 35, 36 | Snapshot, Fill | 🟡 |
 | 8–23 | Tracks 1–16 | ✅ | 37, 38, 39 | Settings, Pattern, Live | ✅ |
 | 24–31 | Row buttons 1–8 (bottom to top) | ✅ | 40 | D-pad Right | 🟡 view change |
-| 60 | proB | ✅ | 41 | D-pad Up | 🟡 note view +6 |
+| 60 | all | ✅ owner | 41 | D-pad Up | 🟡 note view +6 |
 | 61 | proA | 🟡 | 42 | + | ✅ length ×2 |
-| 62 | all | 🟡 view change | 43 | Undo | 🟡 |
+| 62 | proB | ✅ owner | 43 | Undo | 🟡 |
 | | | | 44, 45, 46 | BPM, Effects, Autom | ✅ |
 | | | | 47 | Step | 🟡 already active |
 
 Not found yet: **mute**. The best candidate is 54, the only scanned index with no
-known function; otherwise one of the 🟡 guesses 33, 40, 61 or 62. Pads are mapped
+known function; otherwise one of the 🟡 guesses 33, 40 or 61. Pads are mapped
 P*n* → pad index *n* − 1 (unverified).
 
 **Encoders (confirmed on the virtual panel):** E1–E8 are slots 1–8 and E9 (menu) is

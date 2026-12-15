@@ -7,9 +7,8 @@
 //   - 10 button lines  C15 I11 I12 I13 I14 C4 A7 A6 J0 I15  -> button index line*8+channel (0..79)
 //   - 16 pad lines     A5 A4 A3 H4 A2 A1 A0 C3 C2 C1 C0 F10 F9 F8 F7 F6 -> pad index line*8+channel (0..127)
 //   - 2 encoder lines  J14 J15 (used by encoder slot 0)
-// Inputs are active low (0 = pressed), except the encoder push switches, which are
-// active high (see ButtonLineLevel). Encoder quadrature lines share some button lines
-// on fixed channels (EncoderWiring below). All of this comes from the firmware's scan
+// Buttons and encoder pushes are active high (1 = pressed); pads are active low.
+// Encoder quadrature lines share some button lines on fixed channels (EncoderWiring below). All of this comes from the firmware's scan
 // routine (FUN_080f8088) and its tables.
 //
 // GPIO inputs 0..2 receive the select lines. Controls are driven from the monitor
@@ -111,11 +110,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 }
             }
             var index = line * 8 + ch;
-            // Encoder push switches are active high: idle low. The boot-time key check
-            // (FUN_080f894c) treats a high push as "held at power-up" (test mode), and the
-            // encoder decoder tags turns with the push state, where low is a plain turn.
-            // All other buttons are active low.
-            return Array.IndexOf(EncoderPush, index) >= 0 ? buttonDown[index] : !buttonDown[index];
+            // Buttons and encoder pushes are active high (idle low), confirmed on the virtual
+            // panel against real-device behaviour. The boot-time key check (FUN_080f894c)
+            // also treats a high push as "held at power-up". Pads are active low.
+            return buttonDown[index];
         }
 
         private bool EncoderLevel(int slot, bool isA, int channel, int ch, bool j14Default)

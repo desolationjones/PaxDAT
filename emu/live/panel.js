@@ -185,11 +185,20 @@ function makeEncoder(e) {
   }, { passive: false });
 
   // Drag up/down to turn (one detent per 8 px); a click without a drag is a push.
+  // Shift-click latches the push down (for push-and-turn); Shift-click again releases it.
   let startY = null;
   let moved = false;
   let acc = 0;
+  let latchedPush = false;
   el.addEventListener('pointerdown', (ev) => {
     ev.preventDefault();
+    if (ev.shiftKey) {
+      latchedPush = !latchedPush;
+      el.classList.toggle('pressed', latchedPush);
+      el.classList.toggle('latched', latchedPush);
+      send({ type: latchedPush ? 'press' : 'release', id: e.id });
+      return;
+    }
     el.setPointerCapture?.(ev.pointerId);
     startY = ev.clientY;
     moved = false;
@@ -207,7 +216,8 @@ function makeEncoder(e) {
     }
   });
   const end = () => {
-    if (startY !== null && !moved) {
+    // A plain click while the push is latched is ignored, so it can't release the latch.
+    if (startY !== null && !moved && !latchedPush) {
       el.classList.add('pressed');
       send({ type: 'press', id: e.id });
       setTimeout(() => {
