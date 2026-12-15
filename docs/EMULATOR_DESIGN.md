@@ -265,7 +265,9 @@ Done in `emu/peripherals/PaxSSD1322.cs`.
   the firmware's scan routine. Every button, pad and encoder (turn, push and
   push-and-turn) drives the real firmware from the virtual panel. The owner
   confirmed the full mapping against the device's behaviour (`PANEL.md`).
-  Remaining for E2: the HT16D35A LED model.
+- **LEDs (E2 done, pending owner checks):** `PaxHT16D35A.cs` decodes both LED
+  drivers on SPI4. The virtual panel lights pads (RGB), six RGB buttons and 46
+  single-colour buttons from the firmware's own output (`PANEL.md`).
 
 E0 and E1 need no further hardware information. E2 needs the panel layout,
 and E4 the analogue front-end details. The OLED module markings speed up E1

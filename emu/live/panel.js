@@ -3,10 +3,10 @@
 //
 // Server endpoints (emu/live/serve.mjs):
 //   GET  frame.pgm   both screens side by side (PaxSSD1322.LiveFramePath)
-//   GET  leds.json   { buttons: { D1: 0..1, … }, pads: { P1: [r, g, b], … } }  (once LEDs are modelled)
+//   GET  leds.json   { on: [bool, bool], ram: [[224 bytes], [224 bytes]] }  (PaxHT16D35A.LedStatePath)
 //   POST input       { type: 'press' | 'release' | 'turn', id, delta? }
 
-import { BUTTONS, DPAD, ENCODERS, PADS } from './panel-layout.js';
+import { BUTTONS, DPAD, ENCODERS, PADS, RGB_LEDS, WHITE_LEDS, padLed } from './panel-layout.js';
 
 const $ = (id) => document.getElementById(id);
 const grid = $('grid');
@@ -330,20 +330,35 @@ async function pollLeds() {
   setTimeout(pollLeds, 100);
 }
 
-function applyLeds({ buttons = {}, pads = {} }) {
-  for (const [led, level] of Object.entries(buttons)) {
-    const el = ledTargets.get(led);
-    if (el) el.style.setProperty('--glow', String(level));
+// LED levels are 0–63. A square-root curve keeps dim levels visible, roughly as on the panel.
+const level = (v) => Math.sqrt(Math.min(v, 63) / 63);
+
+function applyLeds({ on = [false, false], ram }) {
+  if (!ram) return;
+  const byte = (chip, offset) => (on[chip] ? ram[chip][offset] ?? 0 : 0);
+  const rgbAt = ({ chip, offset }) => {
+    // stored G, B, R
+    const [g, b, r] = [byte(chip, offset), byte(chip, offset + 1), byte(chip, offset + 2)];
+    return [r, g, b].map((v) => Math.round(level(v) * 255));
+  };
+  for (const [led, el] of ledTargets) {
+    if (WHITE_LEDS[led]) {
+      const { chip, offset } = WHITE_LEDS[led];
+      el.style.setProperty('--glow', level(byte(chip, offset)).toFixed(3));
+    } else if (RGB_LEDS[led]) {
+      const [r, g, b] = rgbAt(RGB_LEDS[led]);
+      el.style.setProperty('--led-white', `${r} ${g} ${b}`);
+      el.style.setProperty('--glow', (Math.max(r, g, b) / 255).toFixed(3));
+    }
   }
-  for (const [id, [r, g, b]] of Object.entries(pads)) {
-    const el = padTargets.get(id);
-    if (!el) continue;
-    const lit = Math.max(r, g, b) > 0;
-    // Unlit pads keep the silicone grey; lit pads show the LED colour.
-    el.style.setProperty('--r', lit ? r : 58);
-    el.style.setProperty('--g', lit ? g : 58);
-    el.style.setProperty('--b', lit ? b : 63);
-    el.style.setProperty('--lit', lit ? 1 : 0);
+  for (const [id, el] of padTargets) {
+    const [r, g, b] = rgbAt(padLed(Number(id.slice(1))));
+    const lit = r + g + b > 0;
+    // Unlit pads keep the silicone grey; lit pads show the LED colour over it.
+    el.style.setProperty('--r', lit ? Math.max(r, 58) : 58);
+    el.style.setProperty('--g', lit ? Math.max(g, 58) : 58);
+    el.style.setProperty('--b', lit ? Math.max(b, 63) : 63);
+    el.style.setProperty('--lit', lit ? (Math.max(r, g, b) / 255).toFixed(3) : 0);
   }
 }
 

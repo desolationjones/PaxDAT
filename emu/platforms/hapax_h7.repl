@@ -101,3 +101,11 @@ gpioPortC:
 
 gpioPortI:
     8 -> panelInput@2
+
+// LED drivers: two HT16D35A on SPI4 (emu/peripherals/PaxHT16D35A.cs).
+// Chip selects (active low): PE3 = chip 0, PE4 = chip 1.
+leds: Miscellaneous.PaxHT16D35A @ spi4
+
+gpioPortE:
+    3 -> leds@0
+    4 -> leds@1

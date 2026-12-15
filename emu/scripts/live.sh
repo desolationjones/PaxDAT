@@ -9,7 +9,7 @@ PORT=${1:-8090}
 RENODE=${RENODE:-re-work/tools/renode/renode}
 LIVE=re-work/live
 mkdir -p "$LIVE"
-rm -f "$LIVE/input.jsonl"
+rm -f "$LIVE/input.jsonl" "$LIVE/leds.json"
 cp --sparse=always re-work/card.img re-work/card-run.img
 
 node emu/live/serve.mjs "$LIVE" "$PORT" &
@@ -24,6 +24,7 @@ logLevel 3
 sysbus.spi1.oled LiveFramePath @$PWD/$LIVE/frame.pgm
 sysbus.panelInput MapFile @$PWD/emu/live/panel-map.json
 sysbus.panelInput InputFile @$PWD/$LIVE/input.jsonl
+sysbus.spi4.leds LedStatePath @$PWD/$LIVE/leds.json
 start
 RESC
 echo "log: $LIVE/renode.log"

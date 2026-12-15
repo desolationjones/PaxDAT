@@ -192,6 +192,35 @@ the owner on the virtual panel (2026-12-15):
 - **Spare:** indexes 55, 68 and 69 are never scanned, so they have no
   button.
 
+## LED driver mapping (emulator)
+
+Two HT16D35A chips on SPI4 (chip select active low: chip 0 = PE3, chip 1 = PE4). Each
+has 224 grey bytes (0–63): 8 COM rows × 28 bytes. Colour LEDs use three bytes in
+the order **G, B, R**. From the firmware's LED routines (`FUN_080f5c98` pads,
+`FUN_080f5d9c` RGB buttons, `FUN_080f5e84` single-colour buttons):
+
+- **Pads:** the firmware's LED index is row-major 16 wide, `y × 16 + x`. Columns
+  0–7 are on chip 0 and 8–15 on chip 1, at offset `28 × y + 3 × (x mod 8)`. The
+  emulator takes y = 0 as the top row 🟡.
+- **RGB buttons (6):** −, +, proA, proB ✅ and, inferred, D-pad left and right 🟡.
+  This corrects the earlier "all non-pad LEDs are white".
+- **Single-colour buttons (46):** chip 0 for firmware index 0–25, chip 1 for
+  26–45, offsets from a table in the firmware. Index order:
+  - 0–7: Play, Stop, Rec, Delete, Paste, Copy, Algo, 2ND;
+  - 8: mute;
+  - 9–24: tracks 1–16;
+  - 25: all;
+  - 26–33: rows 1–8;
+  - 34–36: down, snapshot, fill;
+  - 37–39: settings, pattern, live;
+  - 40–42: up, undo, bpm;
+  - 43–45: effects, autom, step.
+
+  Stop, Rec, Algo, mute, the tracks and the six mode buttons were seen lighting in
+  the emulator ✅. The rest follow the designator order 🟡.
+
+The full map is in `emu/live/panel-layout.js`.
+
 ## Open questions
 
 1. Button LED colours on real hardware: all white, or rec red? (Low priority.)
