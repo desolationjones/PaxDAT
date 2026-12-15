@@ -40,7 +40,7 @@ re-work/tools/renode/renode -e 'include @emu/scripts/hapax_h7.resc; start'   # i
 ```
 
 Screens: `sysbus.spi1.oled SaveFrame @frame.pgm` in the monitor writes both
-screens (128×64 each, top screen first); `emu/scripts/pgm2png.py frame.pgm
+screens side by side as on the panel (128×64 each; `docs/PANEL.md`); `emu/scripts/pgm2png.py frame.pgm
 frame.png 4` converts and scales it.
 
 If the PC ends at `0x080F4CC0`, the firmware hit a `BKPT` assertion.

@@ -112,13 +112,17 @@ namespace Antmicro.Renode.Peripherals.Video
         /// <summary>Number of times a RAM write wrapped past the end of its window.</summary>
         public ulong FramesCompleted { get; private set; }
 
-        /// <summary>Both screens as the panel shows them (128x64 each, screen 0 on top), 8-bit greyscale PGM.</summary>
+        /// <summary>
+        /// Both screens side by side as on the panel (docs/PANEL.md): the left screen is the
+        /// one selected with PJ13 high (index 1), the right one with PJ13 low (index 0).
+        /// 128x64 each, 8-bit greyscale PGM.
+        /// </summary>
         public void SaveFrame(string path)
         {
             WritePgm(path, Width / 2, 2);
         }
 
-        /// <summary>Both screens' full 256x64 controller RAM, 8-bit greyscale PGM.</summary>
+        /// <summary>Both screens' full 256x64 controller RAM, same arrangement, 8-bit greyscale PGM.</summary>
         public void SaveRawFrame(string path)
         {
             WritePgm(path, Width, 1);
@@ -126,27 +130,24 @@ namespace Antmicro.Renode.Peripherals.Video
 
         private void WritePgm(string path, int width, int step)
         {
+            var total = width * 2 + Gap;
             using(var f = new FileStream(path, FileMode.Create))
             {
-                var header = System.Text.Encoding.ASCII.GetBytes($"P5\n{width} {Height * 2 + Gap}\n255\n");
+                var header = System.Text.Encoding.ASCII.GetBytes($"P5\n{total} {Height}\n255\n");
                 f.Write(header, 0, header.Length);
-                var row = new byte[width];
-                for(var i = 0; i < 2; i++)
+                var row = new byte[total];
+                for(var y = 0; y < Height; y++)
                 {
-                    var px = screens[i].Pixels;
-                    for(var y = 0; y < Height; y++)
+                    Array.Clear(row, 0, total);
+                    foreach(var (screen, x0) in new[] { (1, 0), (0, width + Gap) })
                     {
+                        var px = screens[screen].Pixels;
                         for(var x = 0; x < width; x++)
                         {
-                            row[x] = (byte)(px[y * Width + x * step] * 17);
+                            row[x0 + x] = (byte)(px[y * Width + x * step] * 17);
                         }
-                        f.Write(row, 0, width);
                     }
-                    if(i == 0)
-                    {
-                        Array.Clear(row, 0, width);
-                        for(var g = 0; g < Gap; g++) f.Write(row, 0, width);
-                    }
+                    f.Write(row, 0, total);
                 }
             }
         }
@@ -174,7 +175,7 @@ namespace Antmicro.Renode.Peripherals.Video
 
         private const int Width = 256;
         private const int Height = 64;
-        private const int Gap = 4;
+        private const int Gap = 8;
         // The panel's first column address; the firmware's window is 0x1C..0x5B.
         private const int FirstColumn = 0x1C;
 
