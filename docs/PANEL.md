@@ -162,11 +162,13 @@ GPIO data line per '151 is then read:
 | Buttons | PC15 PI11 PI12 PI13 PI14 PC4 PA7 PA6 PJ0 PI15 | `line × 8 + channel`, 0–79 |
 | Pads | PA5 PA4 PA3 PH4 PA2 PA1 PA0 PC3 PC2 PC1 PC0 PF10 PF9 PF8 PF7 PF6 | `line × 8 + channel`, 0–127 |
 
-- **Polarity:** all inputs are active low once the scan runs. The boot-time key
-  check (`FUN_080f894c`) reads the encoder pushes *before* the scan starts and
-  treats a high level as "held", which selects a test mode. So the emulator holds
-  the push lines low until the first scan cycle. Not every channel of the PA7, PA6,
-  PJ0 and PI15 lines is scanned as a button: 55, 68 and 69 are never read.
+- **Polarity:** inputs are active low, except the encoder push switches, which are
+  active high (idle low). Two pieces of evidence: the boot-time key check
+  (`FUN_080f894c`) treats a high push as "held at power-up" and selects a test mode,
+  and the encoder decoder tags each turn with the push state, where low gives a plain
+  turn. Holding the pushes high only after boot broke turning on the virtual panel.
+  Not every channel of the PA7, PA6, PJ0 and PI15 lines is scanned as a button:
+  55, 68 and 69 are never read.
 - **Encoders:** the quadrature lines sit on fixed channels of the PA7, PA6, PJ0
   and PI15 lines, plus PJ14/PJ15. Encoder slot pushes are button indexes 63, 67, 66,
   52, 53, 73, 72, 58 and 59 (slots 0–8).
