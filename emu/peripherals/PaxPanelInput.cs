@@ -7,8 +7,8 @@
 //   - 10 button lines  C15 I11 I12 I13 I14 C4 A7 A6 J0 I15  -> button index line*8+channel (0..79)
 //   - 16 pad lines     A5 A4 A3 H4 A2 A1 A0 C3 C2 C1 C0 F10 F9 F8 F7 F6 -> pad index line*8+channel (0..127)
 //   - 2 encoder lines  J14 J15 (used by encoder slot 0)
-// Inputs are active low (0 = pressed), except the encoder push switches, which are
-// active high: an idle-high push reads as "held at power-up" and selects a test mode. Encoder quadrature lines share some button lines
+// Inputs are active low (0 = pressed). The encoder push lines read low until the scan
+// starts, because the boot-time key check treats a high push as "held" (test mode). Encoder quadrature lines share some button lines
 // on fixed channels (EncoderWiring below). All of this comes from the firmware's scan
 // routine (FUN_080f8088) and its tables.
 //
@@ -53,6 +53,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 holdCycles[i] = 0;
             }
             select = 0;
+            scanStarted = false;
             Drive(); // everything released before the first scan
         }
 
@@ -111,9 +112,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 }
             }
             var index = line * 8 + ch;
-            // Encoder push switches are active high (the boot-time key check in
-            // FUN_080f894c treats a high level as "held"); all other buttons are active low.
-            return Array.IndexOf(EncoderPush, index) >= 0 ? buttonDown[index] : !buttonDown[index];
+            // Encoder pushes read low until the scan starts: the boot-time key check
+            // (FUN_080f894c) treats a high push line as "held at power-up" and selects a
+            // test mode. Once the SysTick scan runs they are active low like every other
+            // button. (On the board the mux is probably not driving yet at boot.)
+            if(!scanStarted && Array.IndexOf(EncoderPush, index) >= 0)
+            {
+                return false;
+            }
+            return !buttonDown[index];
         }
 
         private bool EncoderLevel(int slot, bool isA, int channel, int ch, bool j14Default)
@@ -135,6 +142,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         // Called once per full scan cycle (8 SysTicks): advance pending encoder steps.
         private void OnCycle()
         {
+            scanStarted = true;
             Cycles++;
             for(var i = 0; i < 9; i++)
             {
@@ -156,10 +164,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             ApplyFileEvents();
         }
 
-        /// <summary>Turn encoder slot 0..8 by whole detents (positive = clockwise, as wired).</summary>
+        /// <summary>Turn encoder slot 0..8 by whole detents (positive = clockwise).</summary>
         public void TurnSlot(int slot, int detents)
         {
-            Interlocked.Add(ref pendingSteps[slot], detents * DetentSteps);
+            // The Gray sequence runs backwards for clockwise (checked on the virtual panel).
+            Interlocked.Add(ref pendingSteps[slot], -detents * DetentSteps);
         }
 
         public int DetentSteps { get; set; } = 4;
@@ -373,6 +382,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly HashSet<string> unmapped = new HashSet<string>();
         private int select;
         private bool sawLastChannel;
+        private bool scanStarted;
         private string mapFile;
         private string inputFile;
         private long inputOffset;

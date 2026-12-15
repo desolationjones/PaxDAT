@@ -162,8 +162,11 @@ GPIO data line per '151 is then read:
 | Buttons | PC15 PI11 PI12 PI13 PI14 PC4 PA7 PA6 PJ0 PI15 | `line × 8 + channel`, 0–79 |
 | Pads | PA5 PA4 PA3 PH4 PA2 PA1 PA0 PC3 PC2 PC1 PC0 PF10 PF9 PF8 PF7 PF6 | `line × 8 + channel`, 0–127 |
 
-- **Polarity:** inputs are active low, except the encoder push switches, which are
-  active high. An encoder push that reads high at power-up selects a test mode.
+- **Polarity:** all inputs are active low once the scan runs. The boot-time key
+  check (`FUN_080f894c`) reads the encoder pushes *before* the scan starts and
+  treats a high level as "held", which selects a test mode. So the emulator holds
+  the push lines low until the first scan cycle. Not every channel of the PA7, PA6,
+  PJ0 and PI15 lines is scanned as a button: 55, 68 and 69 are never read.
 - **Encoders:** the quadrature lines sit on fixed channels of the PA7, PA6, PJ0
   and PI15 lines, plus PJ14/PJ15. Encoder slot pushes are button indexes 63, 67, 66,
   52, 53, 73, 72, 58 and 59 (slots 0–8).
@@ -186,9 +189,13 @@ confirms it; 🟡 = inferred from position in the scan, needs a hands-on check):
 | | | | 44, 45, 46 | BPM, Effects, Autom | ✅ |
 | | | | 47 | Step | 🟡 already active |
 
-Not found yet: **mute**. Candidates are 54, 55, 68 and 69, which react to
-nothing on their own. Pads are mapped P*n* → pad index *n* − 1, and encoders E*k* →
-slot *k* − 1; both are unverified.
+Not found yet: **mute**. The best candidate is 54, the only scanned index with no
+known function; otherwise one of the 🟡 guesses 33, 40, 61 or 62. Pads are mapped
+P*n* → pad index *n* − 1 (unverified).
+
+**Encoders (confirmed on the virtual panel):** E1–E8 are slots 1–8 and E9 (menu) is
+slot 0, on the separate PJ14/PJ15 lines. Clockwise runs the quadrature sequence
+backwards relative to the model's first guess.
 
 ## Open questions
 
