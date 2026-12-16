@@ -30,6 +30,7 @@ FX live values and the UI selection bit of notes.
 |---|---|---|
 | New project, made in the UI (`new-project.cjs`) | name with a space; tempo 98.5; key D; AUTO.LOAD; track 1 MIDI B ch 3, 32 steps, name LEAD, Live PLAY HOLD; track 3 CV/GATE 1; track 4 GATE 2 with input CV/GATE; four notes incl. chance 50 %, a 2-step note and Math FILL; a CC 74 lane with four points; two sections and a song of both | ✅ opened at boot from AUTO.LOAD; settings, notes and BPM shown as edited; the device's save is **byte-identical** in all five files, apart from pattern byte 6 on track 1 pattern 1 (the loader sets it on patterns with events; PaxDAT leaves it alone) |
 | Edits to capture 102726A (`edit-existing.cjs`) | three drum hits on the DRUM track (snare ×2, closed hat); an MPE note; pattern 1 of track 1 ×2 (notes doubled, length 14 → 28); ModMatrix depth 1 = 3 | ✅ loaded; the drum grid shows the hits; notes, drums and MPE files byte-identical after the device's save; `project.dat` differs only in pattern byte 6 on the patterns holding events (set by the device's loader) |
+| Instrument definitions (TEO5, Octatrack, and a test file using every documented form) | loaded on tracks 6–8 with 2ND + track → INSTRUM, then saved | `applyInstrumentDef` gives the same track (and automation lanes) as the device (`instrument.test.ts`); the device's "SYNTAX ERROR line N" for a lane without a NAME is caught by `checkInstrumentDef` |
 
 Also verified on the emulated device:
 - a project made by `newProject()` matches the one the firmware creates (unit test against the capture);

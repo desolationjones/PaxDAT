@@ -10,3 +10,4 @@ export * from './edit';
 export * from './validate';
 export * from './zip';
 export * from './template';
+export * from './instrument';

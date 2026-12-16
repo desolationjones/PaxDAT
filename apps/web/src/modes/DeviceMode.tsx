@@ -1,6 +1,6 @@
 // Device-level files: settings.dat, instrument definitions and a project comparison.
 
-import { hex, parseInstrumentDef } from '@paxdat/core';
+import { checkInstrumentDef, hex, parseInstrumentDef } from '@paxdat/core';
 import { useState } from 'react';
 import { joinPath, useEditor } from '../session';
 import { DiffView } from '../views/DiffView';
@@ -122,6 +122,7 @@ export const DeviceMode = () => {
                 {cur.path} · TRACKNAME {cur.def.fields.TRACKNAME ?? '–'} · TYPE {cur.def.fields.TYPE ?? '–'} ·{' '}
                 {Object.entries(cur.def.sections).map(([k, v]) => `${k} ${v.length}`).join(' · ')}
               </div>
+              <DefProblems text={cur.text} />
               <textarea
                 spellCheck={false}
                 value={cur.text}
@@ -147,5 +148,18 @@ export const DeviceMode = () => {
         </div>
       )}
     </div>
+  );
+};
+
+const DefProblems = ({ text }: { text: string }) => {
+  const problems = checkInstrumentDef(text);
+  return problems.length ? (
+    <ul className="issues">
+      {problems.map((p, i) => (
+        <li key={i} className="error">line {p.line}: {p.message}</li>
+      ))}
+    </ul>
+  ) : (
+    <div className="ok small">Syntax OK (checked against the syntax notes in Squarp's definition files).</div>
   );
 };

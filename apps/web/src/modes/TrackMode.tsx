@@ -2,7 +2,7 @@
 // settings, new-note defaults and drum lanes.
 
 import {
-  INPUT_CHANNEL_ALL, INPUT_CHOICES, LIVE_PLAY, MATH, OUTPUT_CHOICES, QUANTIZE, ROLL, RUN_MODE, TICKS_PER_STEP,
+  INPUT_CHANNEL_ALL, INPUT_CHOICES, applyInstrumentDef, checkInstrumentDef, LIVE_PLAY, MATH, OUTPUT_CHOICES, QUANTIZE, ROLL, RUN_MODE, TICKS_PER_STEP,
   TRIG_MODE, inputChoiceIndex, noteName, outputChoiceIndex, setInputChoice, setOutputChoice, trackTypeLabel,
   type ProjectDoc, type Track,
 } from '@paxdat/core';
@@ -14,7 +14,7 @@ import { lengthLabel, setPatternLength } from './patternUtil';
 type Page = 'settings' | 'second' | 'live' | 'drums';
 
 export const TrackMode = ({ track, pattern }: { track: number; pattern: number }) => {
-  const { doc, edit, session } = useEditor();
+  const { doc, edit } = useEditor();
   const [page, setPage] = useState<Page>('settings');
   const t = doc.project.tracks[track];
   const ph = t.patterns[pattern];
@@ -208,7 +208,7 @@ export const TrackMode = ({ track, pattern }: { track: number; pattern: number }
         </div>
       )}
 
-      <TrackInfo track={track} instruments={session.instruments.map((i) => i.name)} />
+      <TrackInfo track={track} />
     </div>
   );
 };
@@ -229,9 +229,14 @@ export const ticksLabel = (v: number): string => {
   return Number.isInteger(steps) ? `${steps} st` : `${steps.toFixed(2)} st`;
 };
 
-const TrackInfo = ({ track, instruments }: { track: number; instruments: string[] }) => {
-  const { doc, edit } = useEditor();
+const TrackInfo = ({ track }: { track: number }) => {
+  const { doc, edit, session } = useEditor();
   const t = doc.project.tracks[track];
+  const [pick, setPick] = useState(0);
+  const [notes, setNotes] = useState<string[] | null>(null);
+  const defs = session.instruments;
+  const chosen = defs[pick];
+  const problems = chosen ? checkInstrumentDef(chosen.text) : [];
   return (
     <div className="panel">
       <h3>Track {track + 1}</h3>
@@ -240,19 +245,41 @@ const TrackInfo = ({ track, instruments }: { track: number; instruments: string[
         <dd>{trackTypeLabel(t)} <span className="muted small">(change the type on the device: notes live in a different file per type)</span></dd>
         <dt>Instrument</dt>
         <dd>
-          <select
-            value={t.instrumentFile ?? ''}
-            onChange={(e) => edit((d) => {
-              const tt = d.project.tracks[track];
-              tt.instrumentFile = e.target.value || null;
-            })}
-          >
-            <option value="">––</option>
-            {[...new Set([...(t.instrumentFile ? [t.instrumentFile] : []), ...instruments.map((n) => n.toUpperCase())])].map((n) => (
-              <option key={n} value={n}>{n}</option>
-            ))}
-          </select>{' '}
-          <span className="muted small">The device re-reads the definition file when it loads the project.</span>
+          <span className="mono">{t.instrumentFile ?? '––'}</span>{' '}
+          {t.instrumentFile && (
+            <button className="small" onClick={() => edit((d) => void (d.project.tracks[track].instrumentFile = null))} title="Forget the definition (keeps the name, routing and lanes)">
+              Clear
+            </button>
+          )}
+        </dd>
+        <dt>Apply</dt>
+        <dd>
+          {defs.length ? (
+            <>
+              <select value={pick} onChange={(e) => { setPick(Number(e.target.value)); setNotes(null); }}>
+                {defs.map((i, k) => (
+                  <option key={i.path} value={k}>{i.name}</option>
+                ))}
+              </select>{' '}
+              <button
+                disabled={!chosen || problems.length > 0}
+                onClick={() => {
+                  let out: string[] = [];
+                  edit((d) => void (out = applyInstrumentDef(d, track, chosen.name, chosen.def)));
+                  setNotes(out);
+                }}
+              >
+                Apply to track {track + 1}
+              </button>{' '}
+              <span className="muted small">
+                Like loading it with 2ND + track → INSTRUM: name, output and input, drum lanes, the 8 knobs, automation lanes.
+              </span>
+              {problems.length > 0 && <div className="warn small">{chosen.name} has syntax problems (DEVICE mode): the device would refuse it.</div>}
+              {notes && (notes.length ? <ul className="issues">{notes.map((n, i) => <li key={i} className="warning">{n}</li>)}</ul> : <div className="ok small">Applied.</div>)}
+            </>
+          ) : (
+            <span className="muted">No instrument definitions in the opened folder (add one in DEVICE mode).</span>
+          )}
         </dd>
       </dl>
     </div>

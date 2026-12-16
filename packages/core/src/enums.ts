@@ -54,8 +54,8 @@ export const FX_TYPE: Readonly<Record<number, string>> = {
 
 /** Automation / modulation target type: byte 0 of a `16 31` target. */
 export const TARGET_TYPE: Readonly<Record<number, string>> = {
-  0x00: 'CC', 0x03: 'FX PARAM', 0x04: 'POLY AFTERTOUCH', 0x05: 'AFTERTOUCH',
-  0x06: 'PITCHBEND', 0x08: 'PROGRAM CHANGE', 0x0a: 'MOD TARGET',
+  0x00: 'CC', 0x02: 'CV', 0x03: 'FX PARAM', 0x04: 'POLY AFTERTOUCH', 0x05: 'AFTERTOUCH',
+  0x06: 'PITCHBEND', 0x08: 'PROGRAM CHANGE', 0x09: 'NRPN', 0x0a: 'MOD TARGET',
 };
 
 export interface ScaleInfo {

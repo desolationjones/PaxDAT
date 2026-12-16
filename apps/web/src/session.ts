@@ -2,7 +2,7 @@
 // undo/redo, and the device-level files. Everything stays in memory until saved.
 
 import {
-  cloneDoc, docFromLoaded, loadCard, parseInstrumentDef, serializeDoc, validateDoc, writeAutoload, writeSettings,
+  checkInstrumentDef, cloneDoc, docFromLoaded, loadCard, parseInstrumentDef, serializeDoc, validateDoc, writeAutoload, writeSettings,
   type Card, type CardFile, type InstrumentDef, type Issue, type ProjectDoc, type Settings,
 } from '@paxdat/core';
 import { createContext, useContext } from 'react';
@@ -139,6 +139,7 @@ export const pendingWrites = (s: Session): { writes: PendingWrite[]; errors: Sav
   const enc = new TextEncoder();
   for (const i of s.instruments) {
     if (!i.dirty && !i.isNew) continue;
+    for (const p of checkInstrumentDef(i.text)) errors.push({ where: `${i.name} line ${p.line}`, message: p.message });
     writes.push({ path: i.path, data: enc.encode(i.text), replaces: s.originals.has(i.path) });
   }
   return { writes, errors };

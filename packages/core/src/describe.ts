@@ -61,6 +61,8 @@ export const targetLabel = (t: Target): string => {
   const b = t.bytes;
   const type = TARGET_TYPE[b[0]] ?? `type ${b[0]}`;
   if (b[0] === 0x00) return `CC ${b[5]}`;
+  if (b[0] === 0x02) return `CV ${b[4]}`;
+  if (b[0] === 0x09) return `NRPN ${b[4] >> 1}:${b[5]}${b[4] & 1 ? ' (14-bit)' : ''}`;
   if (b[0] === 0x03) return `FX slot ${b[4] >> 5} · ${b[5] === 0xff ? 'ON/OFF' : `param ${b[5]}`}`;
   return type;
 };

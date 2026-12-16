@@ -318,29 +318,43 @@ second one isn't in these files.
 
 | type | Meaning | Layout seen |
 |---|---|---|
-| 0x00 | MIDI CC 🔧 | byte 5 = CC number; bytes 6/7 vary (`00 00`, `01 00`, `03 61`) ❓ |
+| 0x00 | MIDI CC 🔧 | byte 5 = CC number; byte 6 = 1 on a knob whose definition gives a DEFAULT; bytes 6/7 otherwise vary (`03 61`) ❓ |
+| 0x02 | CV ✅ | byte 4 = CV jack 1–4 (emulator) |
 | 0x03 | FX parameter ✅ | byte 4 = `slot << 5`? (0x20…0x80, 0x22); byte 5 = param idx (`ff` = ON/OFF) |
 | 0x04 | poly aftertouch 🔧 | |
 | 0x05 | channel aftertouch 🔧 | |
 | 0x06 | pitch bend, 14-bit 🔧 | values up to 11702, default 8568 |
 | 0x08 | program change 🔧 | |
+| 0x09 | NRPN ✅ | byte 4 = MSB×2 + 1 if 14-bit; byte 5 = LSB (emulator) |
 | 0x0A | mod-matrix target ❓ | all other bytes 0 |
 
 Types 0/4/5/6/8 come from the firmware's MIDI-file exporter, which switches on
-this byte to choose the MIDI status (`B0/A0/D0/E0/C0`). Velocity, NRPN, CC pair
-and CV destinations use other ids, not yet mapped.
+this byte to choose the MIDI status (`B0/A0/D0/E0/C0`). CV (2) and NRPN (9)
+were mapped on the emulator by loading a definition with `[ASSIGN]` and
+`[AUTOMATION]` entries of every type (§10). Velocity and CC-pair ids are not mapped.
 
 ### 3.6 Lane table (`2d 33`) ✅
 
 ```
 2d 33
   16 × cstr lane_name         from the instrument def DRUMLANES, else built-in defaults
-  16 × u8[7] lane_record      byte0 = MIDI note, byte1 = row-1, byte2 = channel?  🟡
+  16 × u8[7] lane_record      see below ✅
   u8 ❓
 ```
 
-They match the `ROW:TRIG:CHAN:NOTE NAME` syntax in the instrument `.txt` files:
-`8:NULL:8:43 TRACK 8` → `2b 07 01 …`. **Drum events reference a lane by its
+The record, mapped on the emulator by loading definitions with every `CHAN` form:
+
+| byte | Meaning |
+|---|---|
+| 0 | output note (kept when the definition says NULL) |
+| 1, 2 | MIDI channel − 1, and 1 if set (0/0 = the track's channel) |
+| 3, 4 | CV output code, and 1 if set: GATE *x* = 20 + *x*, CV *x* = 24 + *x*, CV/GATE *x* = 28 + *x* |
+| 5, 6 | input (TRIG) note, and 1 if set (0/0 = LINK) |
+
+So `8:NULL:8:43 TRACK 8` → `2b 07 01 00 00 00 00`, `2:38:10:50` → `32 09 01 00 00 26 01`,
+`3:NULL:G1:60` → `3c 00 00 15 01 00 00`. Loading a definition rewrites rows 1–8
+(lane indices 7…0) only; a lane line without a NAME is a syntax error on the device
+(`7:NULL:NULL:NULL NULL` is the empty form). **Drum events reference a lane by its
 index in this list** (byte 7 of the payload). 🟡 Index 0–7 = rows 8…1 of the
 first page (index 7 = row 1 = KICK by default; capture 102726A alternates
 index 7 on the beat and 6 on the off-beat, i.e. KICK/SNARE), index 8–15 = rows
@@ -516,6 +530,16 @@ Plain text. Squarp documents the syntax in comments inside the file. Sections:
 `[COMMENT]`. A project stores the file name (§3.1) and a copy of the lane
 names and notes (§3.6). It does not store the whole definition.
 
+Loading a definition on the device (2ND + track → INSTRUM; emulator, 2026-12-16;
+captures in `re-work/captures/instrument-apply/`, local) changes: the track name and
+file name (upper case); output type, port, channel and CV jack (OUTCHAN is stored
+even for a CV output); input mode, port and channel; the drum lane names and records
+of rows 1–8; the 8 FX-chain CC knobs from `[ASSIGN]` (unlisted pots cleared); new
+automation lanes from `[AUTOMATION]` (default 8192 for PB, 0 for AT, 32768 for CV).
+DEFAULT values go into a project-level list (`u_25`, one per track: target + value,
+e.g. `CV:2 DEFAULT=1.5V` → 42597) that PaxDAT doesn't edit yet.
+`applyInstrumentDef` (core) reproduces the rest; the tests compare it with the captures.
+
 ---
 
 ## 11. Cross-reference with the Hapax manual
@@ -642,7 +666,9 @@ remap.
   (drum hits, an MPE note, pattern ×2, an FX value) loaded on the emulated device;
   its own SAVE reproduced every file byte for byte, apart from pattern byte 6 (§3.2).
 
+- **Instrument definitions** applied on the device: see §10 and the lane record in §3.6.
+
 ### Captures still worth doing (optional)
 
-1. One drum lane routed to a GATE output (lane record bytes).
+1. ~~One drum lane routed to a GATE output~~ done (§3.6).
 2. One MPE note recorded with pressure only (curve identity).
