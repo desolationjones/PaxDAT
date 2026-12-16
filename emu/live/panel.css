@@ -201,7 +201,9 @@ kbd { border: 1px solid #555; border-radius: 3px; padding: 0 4px; font-size: 12p
 .midi-cols { display: flex; flex-wrap: wrap; gap: 12px; }
 .midi fieldset { border: 1px solid var(--edge); border-radius: 6px; margin: 0; padding: 6px 10px 8px; min-width: 0; flex: 1 1 280px; }
 .midi legend { padding: 0 4px; }
-.midi-row { display: grid; grid-template-columns: 8.5em minmax(0, 1fr); gap: 8px; align-items: center; margin: 4px 0; }
+.midi-row { display: grid; grid-template-columns: 8.5em minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; margin: 4px 0; }
+.midi-row .midi-state { grid-column: 2 / -1; color: var(--muted); }
+.midi-row .midi-state:empty { display: none; }
 .midi-row select { min-width: 0; max-width: 100%; }
 .midi-row .act { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--edge); margin-right: 6px; }
 .midi-row .act.on { background: #6fd06f; }

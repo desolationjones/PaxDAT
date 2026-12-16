@@ -213,7 +213,8 @@ Done in `emu/peripherals/PaxSSD1322.cs`.
 - **Stand-in (done):** `PaxCoprocLink.cs` on SPI2 and `PaxSPISlaveRx.cs` in place of
   SPI3 speak the H7's side of this protocol directly, and the virtual panel bridges
   them to host MIDI devices through Web MIDI (`emu/README.md`). SysEx doesn't fit the
-  4-byte record and is dropped for now. Fields 2–4 aren't sent.
+  4-byte record and is dropped; the real device ignores SysEx too (owner), probably
+  filtered by the co-processor. Fields 2–4 aren't sent.
 - **Next, for fidelity:** run the F205 image (`re-work/carved/boot_0x08000000.bin`)
   as a second machine, with its DIN UARTs bridged instead. That would also show
   how the F205 handles SysEx, USB enumeration (fields 2–4) and the `0x22` packet.

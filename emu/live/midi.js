@@ -137,10 +137,32 @@ pollOut();
 // ------------------------------------------------------------------ device selection
 
 const selects = new Map(); // `in-A` / `out-usbd` → <select>
+const states = new Map(); // out row key → port state text
+
+function showState(key) {
+  const out = outTargets.get(key);
+  const el = states.get(key);
+  if (el) el.textContent = out ? `${out.state}, ${out.connection}` : '';
+}
+
+function testDevice(key) {
+  const out = outTargets.get(key);
+  if (!out) {
+    states.get(key).textContent = 'pick a device first';
+    return;
+  }
+  try {
+    out.send([0x90, 60, 100]);
+    out.send([0x80, 60, 0], performance.now() + 400);
+    states.get(key).textContent = `sent test note (${out.state}, ${out.connection})`;
+  } catch (err) {
+    states.get(key).textContent = `${err.name}: ${err.message}`;
+  }
+}
 
 function buildRows(container, ports, dir) {
   for (const p of ports) {
-    const row = document.createElement('label');
+    const row = document.createElement('div');
     row.className = 'midi-row';
     const name = document.createElement('span');
     const dot = document.createElement('i');
@@ -149,8 +171,21 @@ function buildRows(container, ports, dir) {
     const sel = document.createElement('select');
     sel.setAttribute('aria-label', `${p.label} ${dir === 'in' ? 'source' : 'destination'}`);
     row.append(name, sel);
-    container.append(row);
     const key = `${dir}-${p.key}`;
+    if (dir === 'out') {
+      // Sends straight to the chosen device, bypassing the emulator, to check that hop.
+      const test = document.createElement('button');
+      test.type = 'button';
+      test.textContent = 'test';
+      test.title = 'Play C5 on channel 1 straight to this device';
+      test.setAttribute('aria-label', `Test ${p.label} device`);
+      test.addEventListener('click', () => testDevice(p.key));
+      const state = document.createElement('small');
+      state.className = 'midi-state';
+      states.set(p.key, state);
+      row.append(test, state);
+    }
+    container.append(row);
     selects.set(key, sel);
     dots.set(key, dot);
   }
@@ -196,7 +231,15 @@ function connect() {
   outTargets.clear();
   for (const p of OUTS) {
     const output = access.outputs.get(selects.get(`out-${p.key}`).value);
-    if (output) outTargets.set(p.key, output);
+    if (output) {
+      outTargets.set(p.key, output);
+      if (output.connection !== 'open') {
+        output.open().then(() => showState(p.key), (err) => {
+          states.get(p.key).textContent = `could not open: ${err.name}: ${err.message}`;
+        });
+      }
+    }
+    showState(p.key);
   }
 }
 
@@ -208,6 +251,7 @@ for (const [key, sel] of selects) {
 }
 
 if (navigator.requestMIDIAccess) {
+  statusEl.textContent = 'Asking the browser for MIDI access… (look for a permission prompt; Firefox stays silent if it sees no MIDI devices).';
   navigator.requestMIDIAccess({ sysex: false }).then((a) => {
     access = a;
     a.onstatechange = apply;

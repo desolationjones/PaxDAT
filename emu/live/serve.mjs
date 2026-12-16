@@ -82,6 +82,7 @@ async function readBody(req, limit = 1024) {
 }
 
 createServer(async (req, res) => {
+  if (process.env.LOG_REQUESTS && !/frame\.pgm|leds\.json/.test(req.url)) console.log(new Date().toISOString().slice(11, 23), req.method, req.url, req.headers['user-agent']?.slice(-30));
   const path = normalize(new URL(req.url, 'http://x').pathname).replace(/^(\.\.[/\\])+/, '');
 
   if (req.method === 'POST' && path === '/input') {
