@@ -1,6 +1,9 @@
-// CV and gate outputs for the virtual panel: polls cv.json (PaxDAC8554.CvStatePath)
+// CV and gate for the virtual panel.
+// Outputs: polls cv.json (PaxDAC8554.CvStatePath)
 //   { cv: [code x4], gate: [bool x4], pulses: [rising edges x4] }
 // and shows each channel as a bipolar meter (nominal -5 to +5 V) plus a gate lamp.
+// Inputs: a slider and a hold-for-gate button per CV IN, sent as POST /cv-in {input, volts}
+// (PaxCvIn.cs applies them to ADC2).
 
 const MID = 32767;
 const CODES_PER_VOLT = 6553.25;
@@ -75,3 +78,72 @@ async function poll() {
   setTimeout(poll, 50);
 }
 poll();
+
+// ------------------------------------------------------------------ inputs
+
+const insEl = document.getElementById('cv-ins');
+const inputs = [];
+const volt = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)} V`;
+
+async function sendIn(input, volts) {
+  try {
+    await fetch('cv-in', { method: 'POST', body: JSON.stringify({ input, volts }) });
+  } catch {
+    // panel server restarting
+  }
+}
+
+for (let n = 1; n <= 2; n++) {
+  const row = document.createElement('div');
+  row.className = 'cv-row cv-in';
+  const name = document.createElement('label');
+  name.textContent = `IN ${n}`;
+  name.htmlFor = `cv-in-${n}`;
+  const slider = document.createElement('input');
+  Object.assign(slider, { type: 'range', id: `cv-in-${n}`, min: -5, max: 5, step: 0.01, value: 0 });
+  const value = document.createElement('output');
+  value.textContent = volt(0);
+  const buttons = document.createElement('span');
+  const gate = document.createElement('button');
+  gate.type = 'button';
+  gate.textContent = 'gate';
+  gate.title = `Hold CV IN ${n} at +5 V while pressed`;
+  const zero = document.createElement('button');
+  zero.type = 'button';
+  zero.textContent = '0 V';
+  zero.title = `Set CV IN ${n} to 0 V`;
+  buttons.append(gate, ' ', zero);
+  row.append(name, slider, value, buttons);
+  insEl.append(row);
+
+  const set = (v) => {
+    slider.value = v;
+    value.textContent = volt(Number(v));
+    sendIn(n, Number(v));
+  };
+  slider.addEventListener('input', () => set(slider.value));
+  zero.addEventListener('click', () => set(0));
+  // While held the input reads +5 V; on release it returns to the slider's setting.
+  gate.addEventListener('pointerdown', (e) => {
+    gate.setPointerCapture(e.pointerId);
+    gate.classList.add('down');
+    value.textContent = volt(5);
+    sendIn(n, 5);
+  });
+  const release = () => {
+    if (!gate.classList.contains('down')) return;
+    gate.classList.remove('down');
+    set(slider.value);
+  };
+  gate.addEventListener('pointerup', release);
+  gate.addEventListener('pointercancel', release);
+  inputs.push({ slider, value });
+}
+
+// Pick up the server's state, e.g. after a page reload.
+fetch('cv-in', { cache: 'no-store' }).then((r) => r.json()).then(({ volts }) => {
+  volts.forEach((v, i) => {
+    inputs[i].slider.value = v;
+    inputs[i].value.textContent = volt(v);
+  });
+}, () => {});

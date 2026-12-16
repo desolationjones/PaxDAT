@@ -125,3 +125,7 @@ gpioPortB:
 
 gpioPortK:
     3 -> cv@4
+
+// CV IN 1 and 2 (emu/peripherals/PaxCvIn.cs): ADC2 channels 9 and 5, behind an inverting stage.
+cvIn: Miscellaneous.PaxCvIn @ sysbus
+    adc: adc2

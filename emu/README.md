@@ -73,6 +73,8 @@ gates as lamps. Set a track's OUTPUT to CV/GATE 1–4, CV 1–4 or GATE 1–4 (h
 track button, turn E5) and press Play. `PaxDAC8554.cs` decodes the DAC writes on SPI6
 and the gate pins, and writes `re-work/live/cv.json`. In the monitor,
 `sysbus.spi6.cv Summary` prints the outputs and `Trace true` logs every write.
+The two CV inputs have a slider (−5 to +5 V) and a hold-for-gate button each
+(`PaxCvIn.cs`, through ADC2); in the monitor, `sysbus.cvIn Set 1 2.5` sets CV IN 1.
 
 Single frames: `sysbus.spi1.oled SaveFrame @frame.pgm` in the monitor writes both
 screens side by side as on the panel (128×64 each; `docs/PANEL.md`); `emu/scripts/pgm2png.py frame.pgm
@@ -90,7 +92,7 @@ If the PC ends at `0x080F4CC0`, the firmware hit a `BKPT` assertion.
 | `peripherals/PaxSSD1322.cs` | the two SSD1322 OLED screens on SPI1 |
 | `peripherals/PaxPanelInput.cs`, `PaxHT16D35A.cs` | front-panel inputs ('151 bank) and the two LED drivers |
 | `peripherals/PaxCoprocLink.cs`, `PaxSPISlaveRx.cs` | stand-in for the F205 co-processor: MIDI over SPI2 (out) and SPI3 (in, slave) |
-| `peripherals/PaxDAC8554.cs` | CV outputs (DAC8554 on SPI6) and the four gate pins |
+| `peripherals/PaxDAC8554.cs`, `PaxCvIn.cs` | CV outputs (DAC8554 on SPI6) and the four gate pins; CV inputs (ADC2) |
 | `peripherals/PaxSTM32DMA.cs` | stream DMA with circular, double-buffer and half-transfer support |
 | `scripts/hapax_h7.resc` | builds the machine, loads the app at `0x08020000`, attaches the card |
 | `scripts/probe.sh`, `scripts/mkcard.sh`, `scripts/pgm2png.py` | run-and-report helper, card-image builder, frame converter |

@@ -215,6 +215,8 @@ kbd { border: 1px solid #555; border-radius: 3px; padding: 0 4px; font-size: 12p
 .cv-row output { font: 12px ui-monospace, monospace; white-space: pre; }
 .cv-gate .act { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--edge); margin-right: 6px; }
 .cv-gate .act.on { background: #6fd06f; }
+.cv-in input[type=range] { width: 100%; min-width: 0; margin: 0; }
+.cv-in button.down { background: #6fd06f; color: #000; }
 .log .in { color: #9fc4ff; }
 .log .out { color: #f0c27a; }
 

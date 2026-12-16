@@ -48,8 +48,9 @@ emulator never ships Squarp code: you supply your own `hapax.bin`.
 | CV in | Microchip MCP3202 (🟡 marking barely legible) | 2-channel 12-bit SPI ADC | CV IN 1–2 (the mod-matrix sources) |
 | Debug | 10-pin Tag-Connect footprint near the H7 | SWD | none found near the F205 |
 
-The H7's own ADC1/2/3 are referenced too. What they measure is still open: the
-pads, a battery or a supply rail are all candidates.
+The firmware reads CV IN 1–2 through the H7's own ADC2 (§4.7), and no code touches
+SPI5, so the MCP3202 identification is doubtful. What ADC1 and ADC3 measure is still
+open: the pads, a battery or a supply rail are all candidates.
 
 ## 3. Architecture
 
@@ -231,8 +232,19 @@ Done in `emu/peripherals/PaxSSD1322.cs`.
 - **Gates (done):** GPIOB pins 9, 8, 7 and 6 are gates 1–4. Each is driven as a level
   or as a 13 ms trigger pulse. A user setting inverts them.
 - Both are modelled in `PaxDAC8554.cs` and shown on the virtual panel.
-- **CV in:** not traced yet. The MCP3202 (if present) would answer conversions;
-  the H7's own ADCs are the other candidate.
+- **CV in (done):** ADC2 converts channel 9 (CV IN 1) and channel 5 (CV IN 2)
+  continuously, 16-bit, by circular DMA into `0x240007D0` (`FUN_080f6a84`). The input
+  stage inverts: the firmware XORs each sample with 0xFFFF and maps the result onto
+  −5 V (0) to +5 V (0xFFFF); CV IN RANGE uses all of it, the upper half (0 to +5 V)
+  or 40–60 % (−1 to +1 V) (`FUN_080f6c74`). As a gate, clock, reset or run input an
+  input goes high above +2 V and low below +1 V (`FUN_080f6b38`). As a CV/GATE track
+  input, IN 1 sets the pitch (12 semitones per volt, 0 V = note 62) and IN 2 the gate
+  and velocity (`FUN_080f6ce8`). `PaxCvIn.cs` sets the ADC2 pin voltages; without it
+  both jacks read +5 V.
+- **Open:** the firmware's CV/GATE note-offs, like an incoming 0x80 note-off on MIDI
+  thru, don't reach the track's MIDI output in the emulator. A note-on with velocity 0
+  does. Either the H7 expects the co-processor to turn 0x80 into a velocity-0 note-on,
+  or the router drops them on purpose (`FUN_081046d4`). Check on the device.
 
 ### 4.8 Validation against the real device
 
@@ -280,7 +292,7 @@ Done in `emu/peripherals/PaxSSD1322.cs`.
 | **E5: Firmware workflow** | patch → build image → run; trace and coverage tools; automated regression tests | a deliberately patched string or behaviour shows up in the emulator, and the test suite passes on stock firmware |
 | later | USB device and host | |
 
-**Status (2026-12-16): E0–E2 done, E3 done through a stand-in, E4 started** (`emu/README.md`).
+**Status (2026-12-16): E0–E2 done, E3 done through a stand-in, E4 done** (`emu/README.md`).
 - The stock app boots in Renode without the bootloader. It initialises clocks,
   SDRAM, ADCs, DMA and SPI1–6, then runs its main loop at roughly real-time speed.
 - It mounts the FAT32 card image, reads `settings.dat` and loads the project
@@ -308,9 +320,9 @@ Done in `emu/peripherals/PaxSSD1322.cs`.
   A stand-in model speaks it, so MIDI flows both ways between the firmware and host
   devices through the virtual panel. The owner confirmed it with real host devices.
   Running the real F205 image is still to do.
-- **CV/gate (E4, outputs done):** `PaxDAC8554.cs` decodes the DAC writes and the
+- **CV/gate (E4 done):** `PaxDAC8554.cs` decodes the DAC writes and the
   gate pins (§4.7). A track sent to CV/GATE plays its notes as 1 V/octave and its
-  gates on the panel. CV IN is next.
+  gates on the panel. CV IN 1–2 (ADC2) are set from the panel through `PaxCvIn.cs`.
 
 E0 and E1 need no further hardware information. E2 needs the panel layout,
 and E4 the analogue front-end details. The OLED module markings speed up E1
@@ -324,6 +336,6 @@ but aren't strictly needed.
 | 2 | Which control sits on which mux input (layout: `PANEL.md`) | a probe session in E2 |
 | 3 | HT16D35A wiring to the pads (it's on SPI4) | its display-RAM writes on SPI4; datasheet |
 | 4 | ~~H7 ↔ F205 link and protocol~~ ✅ SPI2 out, SPI3 in (§4.6); the F205 side is still unread | both images, E3 |
-| 5 | What the H7 ADCs measure | firmware; board traces |
+| 5 | What the H7 ADCs measure: ADC2 = CV IN 1–2 ✅ (§4.7); ADC1 and ADC3 still open | firmware; board traces |
 | 6 | H7 read protection level; bootloader contents | SWD (§4.8) |
 | 7 | How the F205 gets programmed (ROM bootloader driven by the H7, or by the H7 bootloader) | firmware; trace from the F205's BOOT0/NRST pins |

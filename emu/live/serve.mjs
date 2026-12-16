@@ -10,8 +10,10 @@
 //   GET /midi-out?from=N returns the lines the link model appended to
 //   <data-dir>/midi-out.jsonl since sequence number N, as {next, lines}. The page polls
 //   it: a long-lived stream stalled behind VS Code's port forwarder.
+// - POST /cv-in {input: 1|2, volts} sets a CV input; both are kept in <data-dir>/cv-in.json
+//   as {"volts": [v1, v2]} for the emulator's CV IN model. GET /cv-in returns that state.
 import { createServer } from 'node:http';
-import { appendFile, open, readFile, stat } from 'node:fs/promises';
+import { appendFile, open, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -81,6 +83,8 @@ async function readBody(req, limit = 1024) {
   return body;
 }
 
+const cvIn = [0, 0];
+
 createServer(async (req, res) => {
   if (process.env.LOG_REQUESTS && !/frame\.pgm|leds\.json/.test(req.url)) console.log(new Date().toISOString().slice(11, 23), req.method, req.url, req.headers['user-agent']?.slice(-30));
   const path = normalize(new URL(req.url, 'http://x').pathname).replace(/^(\.\.[/\\])+/, '');
@@ -105,6 +109,25 @@ createServer(async (req, res) => {
       if (!validMidi(e)) throw new Error('bad message');
       await appendFile(join(dataDir, 'midi-in.jsonl'), JSON.stringify({ port: e.port, data: e.data }) + '\n');
       res.writeHead(204).end();
+    } catch {
+      res.writeHead(400).end();
+    }
+    return;
+  }
+
+  if (path === '/cv-in') {
+    try {
+      if (req.method === 'POST') {
+        const e = JSON.parse(await readBody(req));
+        const volts = Number(e.volts);
+        if (![1, 2].includes(e.input) || !Number.isFinite(volts)) throw new Error('bad value');
+        cvIn[e.input - 1] = Math.round(Math.max(-5, Math.min(5, volts)) * 1000) / 1000;
+        const file = join(dataDir, 'cv-in.json');
+        await writeFile(`${file}.tmp`, JSON.stringify({ volts: cvIn }));
+        await rename(`${file}.tmp`, file);
+      }
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(JSON.stringify({ volts: cvIn }));
     } catch {
       res.writeHead(400).end();
     }
