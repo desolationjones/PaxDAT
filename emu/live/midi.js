@@ -1,8 +1,8 @@
 // MIDI bridge for the virtual panel: connects the emulated Hapax's MIDI ports to the
 // host's devices through Web MIDI (Chrome, Edge, Firefox; localhost counts as secure).
 // Input: device messages are POSTed to /midi and reach the firmware through the link
-// model (emu/peripherals/PaxCoprocLink.cs). Output: /midi-out streams what the firmware
-// sends, which is forwarded to the chosen device per port.
+// model (emu/peripherals/PaxCoprocLink.cs). Output: /midi-out is polled for what the
+// firmware sent, which is forwarded to the chosen device per port.
 
 const $ = (id) => document.getElementById(id);
 const statusEl = $('midi-status');
@@ -75,7 +75,21 @@ function blink(key) {
 
 // ------------------------------------------------------------------ transport
 
+const counts = { in: 0, out: 0, delivered: 0, unrouted: 0, failed: 0 };
+let lastError = '';
+const countsEl = document.createElement('p');
+countsEl.className = 'help';
+statusEl.after(countsEl);
+function showCounts() {
+  countsEl.textContent = `From the Hapax: ${counts.out} messages (${counts.delivered} sent to a device, ` +
+    `${counts.unrouted} on ports with no device${counts.failed ? `, ${counts.failed} failed: ${lastError}` : ''}). ` +
+    `Into the Hapax: ${counts.in}.`;
+}
+showCounts();
+
 async function sendIn(port, data) {
+  counts.in++;
+  showCounts();
   log('in', port, data);
   blink(`in-${port}`);
   try {
@@ -86,18 +100,39 @@ async function sendIn(port, data) {
 }
 
 const outTargets = new Map(); // row key → MIDIOutput
-const events = new EventSource('midi-out');
-events.onmessage = (e) => {
-  const { port, data } = JSON.parse(e.data);
+function deliver({ port, data }) {
   const row = outRow(port);
+  counts.out++;
   log('out', port, data);
   blink(`out-${row}`);
-  try {
-    outTargets.get(row)?.send(data);
-  } catch {
-    // device went away
+  const target = outTargets.get(row);
+  if (!target) {
+    counts.unrouted++;
+    return;
   }
-};
+  try {
+    target.send(data);
+    counts.delivered++;
+  } catch (err) {
+    counts.failed++;
+    lastError = `${err.name}: ${err.message}`;
+  }
+}
+
+let next = -1; // first poll only learns the current position
+async function pollOut() {
+  try {
+    const res = await fetch(`midi-out?from=${next}&t=${Date.now()}`, { cache: 'no-store' });
+    const body = await res.json();
+    if (next >= 0) body.lines.forEach(deliver);
+    if (body.lines.length || next < 0) showCounts();
+    next = body.next;
+  } catch {
+    // server restarting
+  }
+  setTimeout(pollOut, 15);
+}
+pollOut();
 
 // ------------------------------------------------------------------ device selection
 

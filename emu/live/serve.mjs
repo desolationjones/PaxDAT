@@ -7,8 +7,9 @@
 //   for the emulator's panel-input model to consume.
 // - MIDI bridge (the page connects it to Web MIDI devices):
 //   POST /midi appends {"port","data"} to <data-dir>/midi-in.jsonl for the link model;
-//   GET /midi-out streams the lines the link model appends to <data-dir>/midi-out.jsonl
-//   as server-sent events.
+//   GET /midi-out?from=N returns the lines the link model appended to
+//   <data-dir>/midi-out.jsonl since sequence number N, as {next, lines}. The page polls
+//   it: a long-lived stream stalled behind VS Code's port forwarder.
 import { createServer } from 'node:http';
 import { appendFile, open, readFile, stat } from 'node:fs/promises';
 import { dirname, join, normalize } from 'node:path';
@@ -27,8 +28,10 @@ const dataFiles = new Set(['/frame.pgm', '/leds.json']);
 const EVENT_TYPES = new Set(['press', 'release', 'turn']);
 const MIDI_PORT = /^(A|B|usb[dh]([1-9]|1[0-6]))$/;
 
-// Tail midi-out.jsonl and fan new lines out to every /midi-out client.
-const midiClients = new Set();
+// Tail midi-out.jsonl into a ring of recent lines, numbered from midiBase.
+const MIDI_KEEP = 4000;
+let midiLines = [];
+let midiBase = 0;
 let midiOffset = 0;
 let midiRest = '';
 async function pollMidiOut() {
@@ -47,8 +50,10 @@ async function pollMidiOut() {
         midiOffset = size;
         const lines = (midiRest + buf.toString('utf8')).split('\n');
         midiRest = lines.pop();
-        for (const line of lines) {
-          if (line) for (const c of midiClients) c.write(`data: ${line}\n\n`);
+        midiLines.push(...lines.filter(Boolean));
+        if (midiLines.length > MIDI_KEEP) {
+          midiBase += midiLines.length - MIDI_KEEP;
+          midiLines = midiLines.slice(-MIDI_KEEP);
         }
       } finally {
         await fh.close();
@@ -106,10 +111,11 @@ createServer(async (req, res) => {
   }
 
   if (req.method === 'GET' && path === '/midi-out') {
-    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
-    res.write(': connected\n\n');
-    midiClients.add(res);
-    req.on('close', () => midiClients.delete(res));
+    const next = midiBase + midiLines.length;
+    const from = Number(new URL(req.url, 'http://x').searchParams.get('from'));
+    const lines = Number.isInteger(from) && from >= 0 ? midiLines.slice(Math.max(0, from - midiBase)) : [];
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    res.end(`{"next":${next},"lines":[${lines.join(',')}]}`);
     return;
   }
 
