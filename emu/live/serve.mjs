@@ -2,7 +2,7 @@
 // usage: node emu/live/serve.mjs <data-dir> [port=8090]
 //
 // - Page files (index.html, panel.*) come from this script's folder.
-// - frame.pgm and leds.json come from <data-dir>, written by the emulator.
+// - frame.pgm, leds.json and cv.json come from <data-dir>, written by the emulator.
 // - POST /input appends one JSON control event per line to <data-dir>/input.jsonl,
 //   for the emulator's panel-input model to consume.
 // - MIDI bridge (the page connects it to Web MIDI devices):
@@ -24,7 +24,7 @@ const types = {
   '.json': 'application/json',
   '.pgm': 'image/x-portable-graymap',
 };
-const dataFiles = new Set(['/frame.pgm', '/leds.json']);
+const dataFiles = new Set(['/frame.pgm', '/leds.json', '/cv.json']);
 const EVENT_TYPES = new Set(['press', 'release', 'turn']);
 const MIDI_PORT = /^(A|B|usb[dh]([1-9]|1[0-6]))$/;
 

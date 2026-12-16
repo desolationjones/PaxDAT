@@ -40,6 +40,12 @@
         <button id="midi-test" type="button">Hold to play</button></p>
       <ol id="midi-log" class="log" reversed></ol>
     </details>
+    <details class="cv" id="cv" open>
+      <summary>CV and gate</summary>
+      <p class="help">Outputs as the firmware drives them, at the nominal scale (−5 to +5 V,
+        no calibration). The note is a 1 V/octave hint with 0 V = C5.</p>
+      <div id="cv-outs"></div>
+    </details>
     <details>
       <summary>Controls and input log</summary>
       <p class="help">Click or tap to press; the control stays down while held.
@@ -56,5 +62,6 @@
 </main>
 <script type="module" src="panel.js"></script>
 <script type="module" src="midi.js"></script>
+<script type="module" src="cv.js"></script>
 </body>
 </html>

@@ -35,7 +35,7 @@ else:
 
 // SPI buses the stock description leaves as tags (EMULATOR_DESIGN §2, §4.6):
 // SPI1 = screens, SPI2 = link to the co-processor (out), SPI3 = link (in, slave),
-// SPI4 = LED drivers. SPI6 sends 3-byte frames, probably the DAC8554; SPI5 is unused so far.
+// SPI4 = LED drivers, SPI6 = DAC8554 (CV out, polled writes). SPI5 is unused so far.
 // DMAMUX1 request ids (RM0433): SPI1 RX 37, SPI2 RX 39, SPI3 RX 61, SPI5 RX 85.
 spi1: SPI.STM32H7_SPI @ {
         sysbus 0x40013000;
@@ -62,7 +62,7 @@ spi5: SPI.STM32H7_SPI @ {
     IRQ -> nvic@85
     DMARecieve -> dmamux1@85
 
-// SPI6 sits in the D3 domain and uses BDMA via DMAMUX2, which isn't modelled yet.
+// SPI6 sits in the D3 domain; the firmware writes it without DMA.
 spi6: SPI.STM32H7_SPI @ {
         sysbus 0x58001400;
         rcc RegistrationPeripheralAlias.SPI6
@@ -112,3 +112,16 @@ gpioPortE:
 // The H7 sends MIDI packets on SPI2 and receives the F205's messages on SPI3.
 link: SPI.PaxCoprocLink @ spi2
     receiver: spi3
+
+// CV and gate outputs (emu/peripherals/PaxDAC8554.cs): DAC8554 on SPI6 with SYNC = PK3;
+// gates 1-4 = PB9, PB8, PB7, PB6.
+cv: Miscellaneous.PaxDAC8554 @ spi6
+
+gpioPortB:
+    9 -> cv@0
+    8 -> cv@1
+    7 -> cv@2
+    6 -> cv@3
+
+gpioPortK:
+    3 -> cv@4

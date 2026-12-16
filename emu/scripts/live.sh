@@ -22,7 +22,7 @@ RENODE=${RENODE:-re-work/tools/renode/renode}
 LIVE=re-work/live
 CARD=re-work/card-run.img
 mkdir -p "$LIVE"
-rm -f "$LIVE/input.jsonl" "$LIVE/leds.json" "$LIVE/midi-in.jsonl" "$LIVE/midi-out.jsonl"
+rm -f "$LIVE/input.jsonl" "$LIVE/leds.json" "$LIVE/cv.json" "$LIVE/midi-in.jsonl" "$LIVE/midi-out.jsonl"
 if [ "$FRESH" = 1 ] || [ ! -f "$CARD" ]; then
   cp --sparse=always re-work/card.img "$CARD"
   echo "card: fresh copy of re-work/card.img"
@@ -57,6 +57,7 @@ sysbus.panelInput InputFile @$PWD/$LIVE/input.jsonl
 sysbus.spi4.leds LedStatePath @$PWD/$LIVE/leds.json
 sysbus.spi2.link MidiOutPath @$PWD/$LIVE/midi-out.jsonl
 sysbus.spi2.link MidiInFile @$PWD/$LIVE/midi-in.jsonl
+sysbus.spi6.cv CvStatePath @$PWD/$LIVE/cv.json
 start
 RESC
 echo "log: $LIVE/renode.log"

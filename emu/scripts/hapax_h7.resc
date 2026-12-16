@@ -12,6 +12,7 @@ include @emu/peripherals/PaxPanelInput.cs
 include @emu/peripherals/PaxHT16D35A.cs
 include @emu/peripherals/PaxSPISlaveRx.cs
 include @emu/peripherals/PaxCoprocLink.cs
+include @emu/peripherals/PaxDAC8554.cs
 
 mach create "h7"
 machine LoadPlatformDescription @emu/platforms/hapax_h7.repl

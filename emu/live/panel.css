@@ -208,9 +208,18 @@ kbd { border: 1px solid #555; border-radius: 3px; padding: 0 4px; font-size: 12p
 .midi-row .act { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--edge); margin-right: 6px; }
 .midi-row .act.on { background: #6fd06f; }
 .midi .log li { white-space: pre; }
+.cv-row { display: grid; grid-template-columns: 3.5em minmax(80px, 1fr) 11em auto; gap: 4px 10px; align-items: center; margin: 4px 0; max-width: 640px; }
+.cv-meter { position: relative; height: 10px; border: 1px solid var(--edge); border-radius: 3px; }
+.cv-meter::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; border-left: 1px solid var(--muted); }
+.cv-meter i { position: absolute; top: 0; bottom: 0; left: 50%; width: 0; background: #f0c27a; }
+.cv-row output { font: 12px ui-monospace, monospace; white-space: pre; }
+.cv-gate .act { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--edge); margin-right: 6px; }
+.cv-gate .act.on { background: #6fd06f; }
 .log .in { color: #9fc4ff; }
 .log .out { color: #f0c27a; }
 
 @media (max-width: 600px) {
   main { padding: 16px 8px; }
+  .cv-row { grid-template-columns: 3.5em minmax(0, 1fr) auto; }
+  .cv-row output { grid-column: 2 / -1; grid-row: 2; }
 }

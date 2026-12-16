@@ -221,11 +221,18 @@ Done in `emu/peripherals/PaxSSD1322.cs`.
 
 ### 4.7 CV/gate
 
-- DAC8554: probably on SPI6, which sends 3-byte frames (master, full duplex, CPOL 1).
-  Decode the 24-bit SPI frames into four channel values. With
-  `calibration.dat` they can be shown as volts.
-- MCP3202: answer conversions from front-end sliders.
-- Gates: GPIO levels.
+- **CV out (done):** the DAC8554 is on SPI6, written without DMA (`FUN_080f70a0`,
+  `FUN_080f77b8`). Each write pulses SYNC (PK3) high then low and sends three bytes:
+  control `(channel << 1) | 0x10` (write and update one channel), then the 16-bit
+  code, high byte first. The firmware's calibration test levels (`0x0818232C`) give
+  the nominal scale: 0 V = 32767, about 6553 codes per volt, −5 V to +5 V. Notes are
+  1 V/octave with note 60 (C5) at 0 V, through an 11-point table per channel (−5 to
+  +5 V) that `calibration.dat` trims; the test card has none, so defaults apply.
+- **Gates (done):** GPIOB pins 9, 8, 7 and 6 are gates 1–4. Each is driven as a level
+  or as a 13 ms trigger pulse. A user setting inverts them.
+- Both are modelled in `PaxDAC8554.cs` and shown on the virtual panel.
+- **CV in:** not traced yet. The MCP3202 (if present) would answer conversions;
+  the H7's own ADCs are the other candidate.
 
 ### 4.8 Validation against the real device
 
@@ -273,7 +280,7 @@ Done in `emu/peripherals/PaxSSD1322.cs`.
 | **E5: Firmware workflow** | patch → build image → run; trace and coverage tools; automated regression tests | a deliberately patched string or behaviour shows up in the emulator, and the test suite passes on stock firmware |
 | later | USB device and host | |
 
-**Status (2026-12-15): E0 done, E1 started** (`emu/README.md`).
+**Status (2026-12-16): E0–E2 done, E3 done through a stand-in, E4 started** (`emu/README.md`).
 - The stock app boots in Renode without the bootloader. It initialises clocks,
   SDRAM, ADCs, DMA and SPI1–6, then runs its main loop at roughly real-time speed.
 - It mounts the FAT32 card image, reads `settings.dat` and loads the project
@@ -299,7 +306,11 @@ Done in `emu/peripherals/PaxSSD1322.cs`.
   single-colour buttons from the firmware's own output (`PANEL.md`).
 - **MIDI (E3, stand-in done):** the link to the co-processor is decoded (§4.6).
   A stand-in model speaks it, so MIDI flows both ways between the firmware and host
-  devices through the virtual panel. Running the real F205 image is still to do.
+  devices through the virtual panel. The owner confirmed it with real host devices.
+  Running the real F205 image is still to do.
+- **CV/gate (E4, outputs done):** `PaxDAC8554.cs` decodes the DAC writes and the
+  gate pins (§4.7). A track sent to CV/GATE plays its notes as 1 V/octave and its
+  gates on the panel. CV IN is next.
 
 E0 and E1 need no further hardware information. E2 needs the panel layout,
 and E4 the analogue front-end details. The OLED module markings speed up E1
