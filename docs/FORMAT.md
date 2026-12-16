@@ -147,7 +147,9 @@ The offsets are stable names for the editor even where the meaning is unknown.
   val16 @0x48                   10000 🟡 time elasticity ×100 (100.00 %, manual)
   val8  @0x14                   0/1  ❓
   u8    @0x260                  track index (checked against position on load)
-  u8    @0x261                  ✅ MONO EDIT (0/1)
+  u8    @0x261                  ✅ bit 0 = MONO EDIT (per track). ❓ bit 1 is set by a .mid
+                                import (value 2 after importing into track 9;
+                                the UI still shows Mono Edit off). Preserve
   opt<cstr> @0x264              track name ("OCTATRACK"; set by the instrument def)
   val8  @0x4a                   4 ❓
   u16   @0x284                  ❓
@@ -217,7 +219,7 @@ brackets:
 | 2 | 1 bit | 1 | 📖 TRIG, §12 [`trig`] (0 on track 11 pattern 1 in C) |
 | 3 | 7 bits | 60 | 🟡 piano-roll scroll, UI state [`viewNote`] |
 | 4-5 | 10 bits | 16 | **length**, 🟡 in 16th steps (32 on track 9 pattern 1) |
-| 6 | 1 bit | 0 | 📖 pattern mute? [`u_flag6`] (1 on track 9 pattern 1) |
+| 6 | 1 bit | 0 | ❓ [`u_flag6`]: 1 exactly on the patterns longer than 16 steps in every sample, and set by a .mid import of a 32-step pattern. Possibly "more than one page" 🟡 |
 | 7-8 | u16 | 0 | 📖 loop start [`loopStart`] |
 | 9-10 | u16 | ffff | 📖 loop end, `ffff` = none [`loopEnd`] |
 | 11, 12, 13 | u8 | ff | 📖 PC / MSB / LSB, `ff` = none (track 4, 3.10: `04 18 05`) |
@@ -398,7 +400,8 @@ u8 track_count
     17 × PointList
     opt<u16[8]>                          📖 per-row snap values (one lane only: 35,82,87,92,97,107,108,127)
 PointList:
-  03 34  u8 0  u8 flag  u8 0  u8 4       flag 0/1 ❓ (smooth vs step?)
+  03 34  u8 0  u8 flag  u8 0  u8 4       flag ✅ 1 = interpolated (smooth), 0 = stepped
+                                         (confirmed on the emulated device; §6.1)
   u32 n  n × (u16 pos_ticks, u16 value)
 ```
 
@@ -427,15 +430,50 @@ Curve     = 28 32 · u8 flag · u32 n · n × { u16 position; u16 value }
 - Live recording can store **exact duplicate notes** (ten identical notes at
   one position in the capture). Readers and editors must tolerate them.
 
+### 6.1 MIDI-file export and import (tested on the emulator, 2026-12-16)
+
+The device exports a pattern to `/MIDI/<project> TR<n> P<m>.mid` and imports
+`.mid` files from the same folder. Test: export track 9, pattern 1 of sample C,
+then import it into empty pattern 3 of the same track. The importer lets the user
+pick one element per import: notes, then each automation lane.
+
+**Export** (SMF format 1, **192 ticks per quarter**, the sequencer's own resolution,
+so ticks map 1:1):
+
+| Data | Result |
+|---|---|
+| Pitch, velocity, start time incl. µTime, length | ✅ exact |
+| Release velocity | written as note-off velocity (0 in the test) |
+| Chance, Math, Roll | ❌ dropped; rolls are not written out as repeated notes |
+| Automation | ✅ one file track per lane, named after the target (`CC16`, `PITCHBEND`); exact points, 14-bit pitch bend |
+| Lane default value, interpolation | ❌ not exported |
+| Pattern length | ✅ as the end-of-track time |
+| MIDI channel | ⚠️ always channel 1 (track 9 sends on channel 7) |
+| Tempo, time signature | ❌ no meta events |
+
+The notes track is named `NOTES`.
+
+**Import:**
+
+| Data | Result |
+|---|---|
+| Notes | ✅ pitch, velocity, timing incl. µTime, length; chance 100, Math and Roll off |
+| Automation | ✅ exact points into the track's existing lanes; default values kept; **interpolation off** (stepped) |
+| Pattern header | length set from the file (32); byte 6 set to 1 (§3.2) |
+| Track | ❓ `@0x261` bit 1 set (§3.1) |
+| Note payload | byte 0 = 0 on every new note; byte 4 = 0x10 on some notes and 0 on others (more evidence that it's junk; preserve) |
+
 ## 7. Runtime state is saved too
 
 Apart from Mono Edit, which was switched on for tracks 1 and 4, and `@0x280`
 on track 9, samples A and B differ only in live state: FX `value2` and the
 `live_off` flag (§3.3) change while the stored `value`s stay the same
 (`paxdat diff` shows all 13 differences). So the file
-captures where the performance was when saving, not just the "document". An
-editor can probably reset `value2 = value` and clear `live_off` safely, but
-that still needs verifying on the device.
+captures where the performance was when saving, not just the "document".
+
+✅ The device itself resets this state on load. Loading sample C on the emulator
+and saving it unchanged cleared track 2's `live_off` and set `value2 = value`
+(2026-12-16). So an editor can normalise live state the same way.
 
 ## 8. `settings.dat` ✅ (fully self-describing)
 
@@ -492,7 +530,7 @@ or a capture.
 | FX locking | "lock effect parameter to current pattern"; "lock ON/OFF per pattern" | the **16 `opt<u16>` slots** in each FX param are per-pattern locks ✅ |
 | FX catalogue | ModMatrix (always first), Arpeggiator, Arpoly, Chance, Echo, Envelope, Euclid, Filter, Harmonizer, LFO, Mono, Output, Randomizer, Register, Scaler, Shaper, Spring, Swing (+ Quantizer and Project LFO outside the chain) | all 18 ids known from the firmware's effect factory 🔧 (§3.3). Every saved param also carries its name |
 | ModMatrix | sources: CC 0–119, PB, AT, CV IN 1–2, Project LFO A/B, keytracking, velocity, fill. Destinations: CC, PB, AT, PC, velocity, NRPN, CC pair, CV OUT 1–4, FX param. Params: DEPTH, OFFSET, POLARITY, CONSUME | `11 33`: `15` = source, `16` = destination, f32 = DEPTH, then OFFSET / POLARITY / CONSUME packed in the two u16s 📖 |
-| Automation | destinations: CC, PB, AT, PC, velocity, NRPN, CC pair (14-bit), CV IN, CV OUT, effect param, VOID. Per-lane **default value**; **per-row snap values** (8 rows); **mute per pattern**; interpolation on/off; events stored per pattern | `opt<u16>` = default value; trailing `opt<u16[8]>` = **row snap values** ✅ (`35…127`). The per-pattern flag in each PointList header is mute or interpolation. `16 31` byte 0 = destination type 📖 |
+| Automation | destinations: CC, PB, AT, PC, velocity, NRPN, CC pair (14-bit), CV IN, CV OUT, effect param, VOID. Per-lane **default value**; **per-row snap values** (8 rows); **mute per pattern**; interpolation on/off; events stored per pattern | `opt<u16>` = default value; trailing `opt<u16[8]>` = **row snap values** ✅ (`35…127`). The per-pattern flag in each PointList header is **interpolation** ✅ (§5). `16 31` byte 0 = destination type 📖 |
 | Sections / song | a section = 16 pattern selections (+ mute states), named "section A…"; a song = list of (section, duration); modes PLAY / LOOP / PERFORM | `1b` = name + 16 bytes; `1d` = (section, duration) ✅ |
 | Drum lanes | per lane: INPUT note (0–127 or LINK), OUTPUT note, OUTPUT channel (TRACK CH, CH 1–16, GATE/CV/CVG 1–4); 16 lanes | the 7-byte lane record (§3.6) 📖 |
 | Notes | per note: pitch, velocity, LENGTH (1/16…∞, tick fine-tune), µTIME ±50 %, CHANCE 0–100 %, ROLL 1/8…1/256, MATH (69 conditions incl. FILL, 1ST, PRE, SYNC, NT, PS, PB, X:Y, NO FX); AFTR/MPE: per-note pressure (curve or fixed) | all located ✅ (§4): µTime is folded into the start position, length is u16 ticks, Math and Roll are enum indexes (§12) |

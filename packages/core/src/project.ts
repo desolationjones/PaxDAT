@@ -271,7 +271,7 @@ export interface Track {
   elasticity: number; // @0x48, ×100 (10000 = 100.00 %)
   f_0x14: number;
   indexAgain: number;
-  monoEdit: number;
+  monoEdit: number; // bit 0 = Mono Edit; bit 1 set by .mid import (meaning unknown)
   name: string | null; // track name (instrument definitions set it)
   f_0x4a: number;
   u_0x284: number;

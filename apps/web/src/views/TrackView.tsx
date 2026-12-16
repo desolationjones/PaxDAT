@@ -65,7 +65,7 @@ export const TrackView = ({ lp, index, onBack, onSelect }: Props) => {
           </dd>
           <dt>pSCALE · pTRSP · mono edit</dt>
           <dd>
-            {t.pScale ? 'on' : 'off'} · {t.pTrsp ? 'on' : 'off'} · {t.monoEdit ? 'on' : 'off'}
+            {t.pScale ? 'on' : 'off'} · {t.pTrsp ? 'on' : 'off'} · {t.monoEdit & 1 ? 'on' : 'off'}
           </dd>
           <dt>New-note defaults</dt>
           <dd>

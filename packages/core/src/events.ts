@@ -212,7 +212,7 @@ export const writeMpe = (f: MpeFile): Uint8Array => {
 
 export interface PointList {
   u_a: number;
-  flag: number; // per-pattern flag (mute or interpolation 🟡)
+  flag: number; // 1 = interpolated (smooth), 0 = stepped
   u_b: number;
   u_c: number;
   points: { position: number; value: number }[];
