@@ -243,12 +243,15 @@ Done in `emu/peripherals/PaxSSD1322.cs`.
   - **Speed:** the machines synchronise every 1 ms of virtual time and the F205 runs at
     a 50 MIPS budget; together they run at about real time, like the H7 alone. The link
     adds up to about 1–2 ms of latency.
-- **Open: MIDI thru drops note-offs.** With the real F205 in the loop, a note played
-  into DIN A on a track whose input is ALL ACTIVE comes out of the track's output as a
-  note-on only; its 0x80 note-off never does, stopped or playing. The F205's messages
-  are correct, so this is the H7 firmware (`FUN_081046d4`) in this configuration.
-  Check on the device; if it plays the note-off there, something in the emulated
-  H7 differs.
+- **Open: note-offs through a track input are lost.** No MIDI thru routing is enabled
+  in the test setup; this is about a track whose input is a MIDI port, where incoming
+  messages go through the track's recorder and MIDI effects to the track's output.
+  With the real F205 in the loop, a note played into DIN A on a track whose input is
+  ALL ACTIVE comes out of the track's output as a note-on only; its 0x80 note-off never
+  does, stopped or playing. The F205's messages are correct, so this happens in the H7
+  firmware's input router (`FUN_081046d4`) in this configuration. Check on the device;
+  if the note-off comes out there, something in the emulated H7 differs. MIDI thru
+  routings (input copied straight to an output) are untested.
 - **Still to look at:** SysEx, USB enumeration (fields 2–4) and the `0x22` packet.
 
 ### 4.7 CV/gate
@@ -273,8 +276,8 @@ Done in `emu/peripherals/PaxSSD1322.cs`.
   and velocity (`FUN_080f6ce8`). `PaxCvIn.cs` sets the ADC2 pin voltages; without it
   both jacks read +5 V.
 - **Open:** the firmware's CV/GATE note-offs don't reach the track's MIDI output,
-  like 0x80 note-offs on MIDI thru (§4.6, which also shows that the real co-processor
-  sends the H7 nothing but 0x80 note-offs). Check on the device.
+  like 0x80 note-offs arriving at a track's MIDI input (§4.6, which also shows that
+  the real co-processor sends the H7 nothing but 0x80 note-offs). Check on the device.
 
 ### 4.8 Validation against the real device
 
