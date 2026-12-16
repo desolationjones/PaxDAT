@@ -6,3 +6,7 @@ export * from './device';
 export * from './card';
 export * from './diff';
 export * from './describe';
+export * from './edit';
+export * from './validate';
+export * from './zip';
+export * from './template';

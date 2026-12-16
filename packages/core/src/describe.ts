@@ -1,7 +1,7 @@
 // Human-readable labels shared by the CLI and the web UI.
 
 import {
-  CV_OUTPUT, FX_TYPE, INPUT_MODE, MATH, NOTE_NAMES, PORT_KIND, PQUANT, PSCALE_MODE, ROLL, SCALES,
+  FX_TYPE, INPUT_MODE, MATH, NOTE_NAMES, PORT_KIND, PQUANT, PSCALE_MODE, ROLL, SCALES,
   SIGNATURE_LOWER, TARGET_TYPE, TRACK_TYPE, TRSP_MODE, label, noteName,
 } from './enums';
 import type { DecodedPayload } from './events';
@@ -14,14 +14,19 @@ export const portLabel = (p: Port | null): string => {
   return `port ${p.kind}:${p.index}`;
 };
 
+/** CV output name: output type 1 = CV/GATE, 2 = CV, 3 = GATE; index = jack 0–3. */
+export const cvOutputLabel = (outType: number, index: number): string =>
+  `${['', 'CV/GATE', 'CV', 'GATE'][outType] ?? `type ${outType}`} ${index + 1}`;
+
 export const outputLabel = (t: Track): string =>
   t.output.outType === 0
     ? `${portLabel(t.output.port)} · ch ${t.output.channel + 1}`
-    : `${label(CV_OUTPUT, t.output.u_cvIndex)} (type ${t.output.outType}) 🟡`;
+    : cvOutputLabel(t.output.outType, t.output.u_cvIndex);
 
 export const inputLabel = (t: Track): string => {
   const ch = t.input.channel >= 16 ? 'ALL' : `ch ${t.input.channel + 1}`;
   if (t.input.mode === 2) return `${portLabel(t.input.port)} · ${ch}`;
+  if (t.input.mode === 0 || t.input.mode === 3) return label(INPUT_MODE, t.input.mode);
   return `${label(INPUT_MODE, t.input.mode)} · ${ch}`;
 };
 

@@ -41,8 +41,7 @@ export const FOLLOW_ACTION = ['––', 'STOP', 'PREVIOUS', 'NEXT', 'ANY', 'OTHE
 
 export const TRACK_TYPE = ['POLY', 'MPE', 'DRUM'] as const;
 export const PORT_KIND = ['MIDI', 'USB DEVICE', 'USB HOST'] as const;
-export const INPUT_MODE = ['––', 'ALL ACTIVE', 'PORT'] as const;
-export const CV_OUTPUT = ['GATE 1', 'GATE 2', 'GATE 3', 'GATE 4', 'CV 1', 'CV 2', 'CV 3', 'CV 4', 'CV/G 1', 'CV/G 2', 'CV/G 3', 'CV/G 4'] as const;
+export const INPUT_MODE = ['––', 'ALL ACTIVE', 'PORT', 'CV/GATE'] as const;
 
 export const LFO_WAVE = ['SINE', 'TRIANGLE', 'RAMP', 'SQUARE', 'RANDOM', 'FLAT'] as const;
 
@@ -82,3 +81,47 @@ export const SCALES: readonly ScaleInfo[] = [
 /** Label lookup that never throws: unknown values render as `#n`. */
 export const label = (table: Readonly<Record<number, string>> | readonly string[], v: number): string =>
   (table as Record<number, string>)[v] ?? `#${v}`;
+
+/**
+ * Track output choices in the order the device's OUTPUT encoder steps through them
+ * (confirmed on the emulated device, 2026-12-16). `outType` 0 = a MIDI port; 1 = CV/GATE,
+ * 2 = CV, 3 = GATE, with `cv` = jack 0–3.
+ */
+export interface OutputChoice {
+  label: string;
+  outType: number;
+  portKind?: number; // PORT_KIND, when outType = 0
+  portIndex?: number; // DIN A–D = 0–3; USB = cable 0–15
+  cv?: number;
+}
+
+export const OUTPUT_CHOICES: readonly OutputChoice[] = [
+  ...['A', 'B', 'C', 'D'].map((l, i) => ({ label: `MIDI ${l}`, outType: 0, portKind: 0, portIndex: i })),
+  { label: 'USB DEVICE', outType: 0, portKind: 1, portIndex: 0 },
+  { label: 'USB HOST', outType: 0, portKind: 2, portIndex: 0 },
+  ...[1, 2, 3, 4].map((n) => ({ label: `CV/GATE ${n}`, outType: 1, cv: n - 1 })),
+  ...[1, 2, 3, 4].map((n) => ({ label: `CV ${n}`, outType: 2, cv: n - 1 })),
+  ...[1, 2, 3, 4].map((n) => ({ label: `GATE ${n}`, outType: 3, cv: n - 1 })),
+];
+
+/**
+ * Track input choices in the device's order (emulated device, 2026-12-16). `mode` 0 = none,
+ * 1 = ALL ACTIVE (only while the track is active), 2 = a port, 3 = CV/GATE (CV IN 1 = pitch,
+ * IN 2 = gate). Input channel 0–15, 16 = ALL.
+ */
+export const INPUT_CHOICES: readonly { label: string; mode: number; portKind?: number; portIndex?: number }[] = [
+  { label: '––', mode: 0 },
+  { label: 'ALL ACTIVE', mode: 1 },
+  { label: 'MIDI A', mode: 2, portKind: 0, portIndex: 0 },
+  { label: 'MIDI B', mode: 2, portKind: 0, portIndex: 1 },
+  { label: 'USB DEVICE', mode: 2, portKind: 1, portIndex: 0 },
+  { label: 'USB HOST', mode: 2, portKind: 2, portIndex: 0 },
+  { label: 'CV/GATE', mode: 3 },
+];
+export const INPUT_CHANNEL_ALL = 16;
+
+/** Live mode PLAY (track field @0x1a). RELATCH = 2 is inferred from the menu order. */
+export const LIVE_PLAY = ['––', 'HOLD', 'RELATCH'] as const;
+
+/** FX chain quantize values (FORMAT §3.3). */
+export const QUANTIZE = ['––', '1/64', '1/32', '1/24', '1/16'] as const;

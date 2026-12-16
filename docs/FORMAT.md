@@ -138,7 +138,7 @@ The offsets are stable names for the editor even where the meaning is unknown.
                                 track ignores note-offs at its MIDI input (FUN_0810bc9c returns early)
   val8  @0x1b                   3  ❓
   val8  @0x1d                   0  ❓ (separate reader: since v15)
-  val8  @0x1c                   100  ❓
+  val8  @0x1c                   Live mode VELOCITY of the pads (100 default) ✅ emulator
   val8  @0x1e                   127  ❓ (since v17)
   val8  @0x2b                   64  ❓ (since v17)
   val16 @0x2e                   0  🟡 signed; −17 after live recording (last µTime?)
@@ -179,16 +179,18 @@ match the serializer exactly.
 ```
 2c 34
   val8  midi_channel (0-based)
-  u32   output type             0 = MIDI-style port ❓ (other types: CV/gate?)
+  u32   output type             ✅ 0 = MIDI port, 1 = CV/GATE, 2 = CV, 3 = GATE (emulator)
   if type == 0:
     Port { u32 kind; u8 index }   ✅ kind 0 = MIDI DIN (index 0–3 = A–D)
                                   ✅ kind 1 = USB DEVICE (index 0–15 = virtual cable 1–16)
                                   ✅ kind 2 = USB HOST   (index 0–15 = cable 1–16)
-    u16   ❓ derived from the port by a lookup (00 0f in all samples)
-  else: u8 (2-bit) + 2 zero bytes          CV / gate outputs (not captured yet)
+    u16   ❓ derived from the port by a lookup (00 0f on every MIDI output, device-made too)
+  else: u8 jack 0–3 + u16 0               ✅ e.g. type 1, jack 1 = CV/GATE 2; type 3, jack 3 = GATE 4
 ```
 
-Checks: track 9 (C) = `kind 0, index 3` → MIDI D. The Octatrack tracks use
+The OUTPUT encoder steps through MIDI A–D, USB DEVICE, USB HOST, CV/GATE 1–4,
+CV 1–4, GATE 1–4 (emulated device, 2026-12-16). The USB cable isn't on this
+encoder. Checks: track 9 (C) = `kind 0, index 3` → MIDI D. The Octatrack tracks use
 `kind 1, index 0` = `OUTPORT USBD1`. Capture 102726A track 1 = `kind 2, index 3`
 = USB HOST cable 4 ✅.
 
@@ -198,12 +200,16 @@ Checks: track 9 (C) = `kind 0, index 3` → MIDI D. The Octatrack tracks use
 2b 33
   val8 input channel (0-based)          ✅ 12 = channel 13
   u32 mode_a ; if mode_a == 2: Port     (always 2 + {kind 2, index 0} in samples ❓)
-  u32 input mode ; if == 2: Port        ✅ 0 = ––, 1 = ALL ACTIVE (default), 2 = this port
+  u32 input mode ; if == 2: Port        ✅ 0 = ––, 1 = ALL ACTIVE (default), 2 = this port,
+                                        3 = CV/GATE (emulator; CV IN 1 = pitch, IN 2 = gate)
                                         (capture: {kind 0, index 1} = MIDI B)
+  input channel 16 = ALL (shown "ALL 1..16") ✅ emulator
 ```
 
 The firmware's input-port names, in UI order: `INTERNAL, MIDI IN A, MIDI IN B
-(TRS), USB DEVICE, USB HOST, MIDI AUTO`.
+(TRS), USB DEVICE, USB HOST, MIDI AUTO`. The track INPUT encoder steps through
+––, ALL ACTIVE, MIDI A, MIDI B, USB DEVICE, USB HOST, CV/GATE (emulator). ALL
+ACTIVE only listens while its track is the active one.
 
 ### 3.2 Pattern header (`0b 35`), 16 per track, 23 bytes 🔧
 
@@ -220,7 +226,7 @@ brackets:
 | 2 | 1 bit | 1 | 📖 TRIG, §12 [`trig`] (0 on track 11 pattern 1 in C) |
 | 3 | 7 bits | 60 | 🟡 piano-roll scroll, UI state [`viewNote`] |
 | 4-5 | 10 bits | 16 | **length**, 🟡 in 16th steps (32 on track 9 pattern 1) |
-| 6 | 1 bit | 0 | ❓ [`u_flag6`]: 1 exactly on the patterns longer than 16 steps in every sample, and set by a .mid import of a 32-step pattern. Possibly "more than one page" 🟡 |
+| 6 | 1 bit | 0 | 🟡 [`u_flag6`]: runtime state. The emulated device sets it on **every pattern holding events** once it has loaded the project (and a .mid import sets it); patterns recorded in the same session keep 0 (hardware captures). It doesn't affect loading. Editors should preserve it |
 | 7-8 | u16 | 0 | 📖 loop start [`loopStart`] |
 | 9-10 | u16 | ffff | 📖 loop end, `ffff` = none [`loopEnd`] |
 | 11, 12, 13 | u8 | ff | 📖 PC / MSB / LSB, `ff` = none (track 4, 3.10: `04 18 05`) |
@@ -617,14 +623,26 @@ remap.
 | # | Open item | Status |
 |---|---|---|
 | 1 | Note payload | ✅ solved, except for padding-like bits (byte 3 bits 1–7; byte 7 on poly notes): preserve them |
-| 2 | Enums | ✅ see §12. Left: TRIG default, mod-source ids, CV output numbering |
+| 2 | Enums | ✅ see §12. CV outputs and inputs ✅ (§3.1.1, §3.1.2). Left: TRIG default, mod-source ids |
 | 3 | Field order | ✅ project settings mostly; track settings mostly. Left: globals +11/+12, track `@0x19`, `@0x1b…@0x1e`, `@0x2b`, `@0x14`, `@0x15`, `@0x4a` (live-mode and misc) |
 | 4 | Tempo | ✅ BPM × 10 |
 | 5 | drums/mpe/AFTR | ✅ structure. Left: which curve is pressure vs timbre |
 | 6 | Capacity | shared RAM arena; size still to find |
 | 7 | Minor classes `1f`, `25`, `2a`, the per-track tail byte | preserve as-is |
 
+### Emulator captures (2026-12-16)
+
+- **A new project** (proA → NEW → SAVE): `packages/core/src/template.ts` rebuilds it
+  byte for byte (test in `edit.test.ts`; the capture is kept locally in
+  `re-work/captures/new-project/`). Defaults: 130.0 BPM, C, scale MAJOR (1), 4/4,
+  track *n* on MIDI A channel *n*, input ALL ACTIVE, a ModMatrix in FX slot 1, GM-style
+  drum lanes (KICK = note 48 … COWBELL = 55, D1–D8 = 56–63).
+- **Project names:** the name editor offers `A–Z 0–9 _ - +` and SPACE, and RAND.
+- **Device round-trip:** a project made in PaxDAT, and edits to capture 102726A
+  (drum hits, an MPE note, pattern ×2, an FX value) loaded on the emulated device;
+  its own SAVE reproduced every file byte for byte, apart from pattern byte 6 (§3.2).
+
 ### Captures still worth doing (optional)
 
-1. One CV/Gate output track, plus one drum lane routed to a GATE output (output-type branch).
+1. One drum lane routed to a GATE output (lane record bytes).
 2. One MPE note recorded with pressure only (curve identity).
