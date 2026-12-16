@@ -446,6 +446,10 @@ n × { 09 31  u32 count  count × (cstr key, u32 value) }   8 groups
 21 34  <191 bytes not yet decoded: lists tagged 22 32 with u32 counts>
 ```
 
+A `settings.dat` written by OS 3.22 itself (saved on the emulator, 2026-12-16) uses
+group class `09` version **3** (`09 33`); the sample uses v1. The codec round-trips v3
+byte for byte, but doesn't decode it yet.
+
 Groups seen: clock/sync (`clk_src`, `midi_start_stop` …), MIDI ports
 (`midia`, `usbd` …), preferences (`autoload`, `metronome_*`, `contrast` …),
 CV/gate/pedal, MIDI input filters (`ignore_*`), MIDI thru routing

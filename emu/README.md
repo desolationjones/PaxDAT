@@ -39,14 +39,21 @@ emu/scripts/probe.sh 3        # run 3 emulated seconds; print PC/SP/LR and a war
 re-work/tools/renode/renode -e 'include @emu/scripts/hapax_h7.resc; start'   # interactive monitor
 ```
 
-**Virtual panel:** `emu/scripts/live.sh [port]` runs the emulator continuously and
-serves a virtual Hapax panel at <http://localhost:8090/>; VS Code forwards the port
-from the dev container. The panel shows the two live screens, the 9 encoders and the
-full button grid (`docs/PANEL.md`). Pressing a pad or button, or turning or pushing an encoder, sends an event that is
-appended to `re-work/live/input.jsonl`. **The emulator doesn't consume those
-events yet**: that needs the '151 input model (E2). LED state is read from
-`re-work/live/leds.json` once the HT16D35A model writes it. The log is in
-`re-work/live/renode.log`, and Ctrl-C stops everything.
+**Virtual panel:** `emu/scripts/live.sh [--fresh] [port]` runs the emulator continuously
+and serves a virtual Hapax panel at <http://localhost:8090/>. VS Code forwards the port
+from the dev container. Every control drives the firmware, and the screens and LEDs show its output
+(`docs/PANEL.md`). Input is ignored for about 2 s after boot, as on the device.
+
+**SD card between sessions:**
+- The emulator runs on `re-work/card-run.img` and keeps it, so anything saved on the
+  emulated device survives a restart. `--fresh` replaces it with a copy of
+  `re-work/card.img` (build that with `mkcard.sh`).
+- Stop with `emu/scripts/live-stop.sh`. It asks Renode to quit through its monitor
+  (port 1234), which flushes card writes to the image. A hard kill can lose the last writes.
+- `emu/scripts/card-extract.sh [image] [outdir]` copies `/HAPAX` out of the card
+  (default `re-work/card-out`), for `npm run paxdat -- diff` or `inspect`.
+- Checked by saving settings on the emulated device: the new `settings.dat` reached the
+  image and was extracted intact.
 
 Single frames: `sysbus.spi1.oled SaveFrame @frame.pgm` in the monitor writes both
 screens side by side as on the panel (128×64 each; `docs/PANEL.md`); `emu/scripts/pgm2png.py frame.pgm
@@ -65,4 +72,4 @@ If the PC ends at `0x080F4CC0`, the firmware hit a `BKPT` assertion.
 | `peripherals/PaxSTM32DMA.cs` | stream DMA with circular, double-buffer and half-transfer support |
 | `scripts/hapax_h7.resc` | builds the machine, loads the app at `0x08020000`, attaches the card |
 | `scripts/probe.sh`, `scripts/mkcard.sh`, `scripts/pgm2png.py` | run-and-report helper, card-image builder, frame converter |
-| `scripts/live.sh`, `live/` | virtual panel: launcher, page (`panel-layout.js` holds the control list with LED designators) and a small Node server |
+| `scripts/live.sh`, `live-stop.sh`, `card-extract.sh`, `live/` | virtual panel: launcher, page (`panel-layout.js` holds the control list with LED designators) and a small Node server |
