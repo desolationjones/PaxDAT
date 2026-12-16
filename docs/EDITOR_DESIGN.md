@@ -1,6 +1,6 @@
 # PaxDAT: offline Hapax project editor design
 
-Status: proposal (2026-10-26). It is based on `FORMAT.md` (sample-derived) and
+Status: phases 0–2 built, most of phase 3 (2026-12-16; §5.1). Originally a proposal (2026-10-26). It is based on `FORMAT.md` (sample-derived) and
 `FIRMWARE_NOTES.md` (the OS 3.22 serializers). It is written to be built
 incrementally: each phase is useful alone and only uses format knowledge that
 is already confirmed.
@@ -202,6 +202,40 @@ one pair per class, and reads only the versions seen so far (track v18/v19,
 `settings.dat` groups v1). The declarative class registry, migrations and
 target profiles in §3.2 aren't built yet, and neither are the CLI's
 `normalize`, `validate`, `export-json` and `import-json` commands.
+
+### 5.1 Status (2026-12-16): editor
+
+The web app is now an editor, verified on the emulated Hapax (`DEVICE_TESTS.md`).
+It differs from the plan above in a few ways:
+
+- **UI:** laid out like the device instead of as an inspector. There are 16 track
+  buttons, 16 pattern buttons and mode buttons named after the device's (PROJECT,
+  TRACK, PATTERN, STEP, AUTOM, EFFECTS, LFO, SONG, DEVICE). Parameters sit in
+  encoder cells styled after the screens: wheel, drag, arrow keys, pick list,
+  double-click to reset.
+- **Model and commands:** a `ProjectDoc` per project folder (`core/src/edit.ts`).
+  An edit is a function applied to a deep copy of the document, so undo/redo is a
+  stack of snapshots (projects are tens of kB). There's no separate command layer.
+- **Codec:** still the hand-written reader/writer pairs. The declarative registry,
+  migrations and target profiles (§3.2) aren't needed while the device writes one
+  version per class; PaxDAT writes the versions it read, and new projects use the
+  OS 3.22 versions.
+- **Saving (§3.5):** `serializeDoc` reads every file back and requires the same model
+  and the same bytes on a second write. Validation errors block saving. Save
+  downloads a zip of the changed files, with paths relative to the opened folder. In
+  Chrome or Edge, a folder opened with write access is written in place through
+  `createWritable()`, which swaps the file in on close. There are no backup
+  folders on the card; new and renamed projects become new folders.
+- **New projects:** `core/src/template.ts` rebuilds the firmware's own new project byte
+  for byte (captured on the emulator).
+
+| Phase | Status |
+|---|---|
+| 0: Inspector | ✅ (the CLI; the web app's views were replaced by the editor) |
+| 1: Safe edits | ✅ FX values (and locks, ON/OFF), output/input incl. CV and USB cables, channels, song and sections, tempo and project scale, `settings.dat` (v1 groups), `AUTO.LOAD`, instrument-def text. Normalising runtime state isn't offered: editing an FX value sets its live value too |
+| 2: Sequence editing | ✅ notes (add, move, copy, resize, all note fields), automation points and CC lanes, pattern length, run, trig and follow actions, pattern copy, clear and ×2. Capacity: a warning only (the arena size is still unknown) |
+| 3: Track types | ✅ drum hits and lane names/notes; MPE/AFTR notes (new ones get the default curves; recorded curves are kept). Changing a track's type is left to the device |
+| 4: Interchange | not started (MIDI files: the device's own export/import is documented in FORMAT §6.1) |
 
 ## 6. Repository layout (proposed)
 

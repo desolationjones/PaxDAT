@@ -67,6 +67,21 @@ port. Both run at about real time; the F205 adds up to 1–2 ms of latency.
 - Checked by saving settings on the emulated device: the new `settings.dat` reached the
   image and was extracted intact.
 
+**Trying PaxDAT edits:** stop the emulator, put the project on its card, and start it
+again:
+
+```sh
+emu/scripts/live-stop.sh
+emu/scripts/card-put.sh --autoload "MY PROJECT" ~/Downloads/paxdat-*.zip   # or a project folder
+emu/scripts/live.sh
+```
+
+`card-put.sh` merges a PaxDAT zip into `/HAPAX` (only the changed files are in it) or
+copies a whole project folder; `--autoload` makes the device open that project at boot.
+To check what the device makes of it, save on the device (hold proA, press the menu
+encoder on SAVE), stop the emulator, extract the card and compare:
+`npm run paxdat -- diff <paxdat-folder> <extracted-folder>` (`docs/DEVICE_TESTS.md`).
+
 **MIDI:** the panel page's MIDI section connects the emulated ports to the host's
 MIDI devices through Web MIDI (Chrome, Edge or Firefox on the machine running the
 browser; the dev container needs no MIDI support). Pick a device per port:
@@ -112,6 +127,7 @@ If the PC ends at `0x080F4CC0`, the firmware hit a `BKPT` assertion.
 | `peripherals/PaxPanelInput.cs`, `PaxHT16D35A.cs` | front-panel inputs ('151 bank) and the two LED drivers |
 | `peripherals/PaxCoprocLink.cs`, `PaxSPISlaveRx.cs` | H7 side of the link: SPI2 (out) and SPI3 (in, slave); the stand-in for the F205 (USB ports, or all with `--standin`) |
 | `platforms/stm32f205.repl`, `hapax_f205.repl`, `scripts/hapax_f205.resc` | the F205 co-processor as a second machine (Renode's F4 description, adapted; USB OTG stubs) |
+| `scripts/card-put.sh` | put PaxDAT output (a zip or project folder) onto the emulator's card |
 | `peripherals/PaxWire.cs`, `PaxF2SPISlaveRx.cs`, `PaxMidiDin.cs` | link between the machines, the F205's SPI1 slave, its DIN UARTs bridged to the MIDI files |
 | `peripherals/PaxDAC8554.cs`, `PaxCvIn.cs` | CV outputs (DAC8554 on SPI6) and the four gate pins; CV inputs (ADC2) |
 | `peripherals/PaxSTM32DMA.cs` | stream DMA with circular, double-buffer and half-transfer support |
