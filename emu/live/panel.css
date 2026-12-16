@@ -198,6 +198,17 @@ summary { cursor: pointer; }
 kbd { border: 1px solid #555; border-radius: 3px; padding: 0 4px; font-size: 12px; }
 .log { font: 12px ui-monospace, monospace; max-height: 14em; overflow: auto; margin: 0; padding-left: 4em; }
 
+.midi-cols { display: flex; flex-wrap: wrap; gap: 12px; }
+.midi fieldset { border: 1px solid var(--edge); border-radius: 6px; margin: 0; padding: 6px 10px 8px; min-width: 0; flex: 1 1 280px; }
+.midi legend { padding: 0 4px; }
+.midi-row { display: grid; grid-template-columns: 8.5em minmax(0, 1fr); gap: 8px; align-items: center; margin: 4px 0; }
+.midi-row select { min-width: 0; max-width: 100%; }
+.midi-row .act { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--edge); margin-right: 6px; }
+.midi-row .act.on { background: #6fd06f; }
+.midi .log li { white-space: pre; }
+.log .in { color: #9fc4ff; }
+.log .out { color: #f0c27a; }
+
 @media (max-width: 600px) {
   main { padding: 16px 8px; }
 }

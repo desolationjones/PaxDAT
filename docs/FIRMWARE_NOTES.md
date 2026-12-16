@@ -236,6 +236,7 @@ class-byte write followed by a version-byte write), then spot-checked by hand.
 | Destination kinds (UI order) | `CC, PITCHBEND, AFTERTOUCH, CV IN, CV OUT, PROG CHANGE, KEYTRACKING, VELOCITY, FILL, PROJECT LFO, NRPN, CC PAIR` | string-pointer table |
 | `drums.dat` | same nesting as `notes.dat`; event lists are class `02 v2`: u32 count, `{u16 position, u8[10] payload}` (no `08` type byte) | drum serializer |
 | `mpe.dat` | class `27 v1` lists; each MPE note: `08`, u16 position, then `29 v1` = payload + 3 expression curves | MPE serializer/deserializer |
+| H7 ↔ F205 link | SPI2 (H7 master, transmit) carries 4-byte `[status, d1, d2, destination]` MIDI packets; SPI3 (H7 slave, receive) carries nanopb messages, varint-length-prefixed, whose main field is the same 4-byte record. Port codes, buffers and the message schema: EMULATOR_DESIGN §4.6 | SPI init and IRQ handlers, nanopb descriptors, the port-code functions; confirmed in the emulator |
 | Capacity | notes, events and MPE points come from growable pools in one shared RAM arena ("MEMORY FULL", "MEMORY FULL - MPE", "MPE REC LIMIT"). There are no fixed per-type counts | pool accessors and the grow function |
 
 ## 9. Open firmware questions

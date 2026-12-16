@@ -20,6 +20,26 @@
   </div>
   <footer>
     <div id="status" class="status">waiting for the emulator…</div>
+    <details class="midi" id="midi" open>
+      <summary>MIDI</summary>
+      <p class="help" id="midi-status">Web MIDI: not started.</p>
+      <div class="midi-cols">
+        <fieldset>
+          <legend>Into the Hapax</legend>
+          <div id="midi-ins"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Out of the Hapax</legend>
+          <div id="midi-outs"></div>
+        </fieldset>
+      </div>
+      <p class="raw">Test note (C5, velocity 100, channel 1) into
+        <select id="midi-test-port" aria-label="Test note input port">
+          <option>A</option><option>B</option><option value="usbd1">USB DEVICE 1</option><option value="usbh1">USB HOST 1</option>
+        </select>
+        <button id="midi-test" type="button">Hold to play</button></p>
+      <ol id="midi-log" class="log" reversed></ol>
+    </details>
     <details>
       <summary>Controls and input log</summary>
       <p class="help">Click or tap to press; the control stays down while held.
@@ -35,5 +55,6 @@
   </footer>
 </main>
 <script type="module" src="panel.js"></script>
+<script type="module" src="midi.js"></script>
 </body>
 </html>

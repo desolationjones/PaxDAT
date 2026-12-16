@@ -33,8 +33,9 @@ else:
 '''
 
 
-// SPI buses the stock description leaves as tags. Which board part sits on which
-// bus is still open (EMULATOR_DESIGN §2); for now they run with nothing attached.
+// SPI buses the stock description leaves as tags (EMULATOR_DESIGN §2, §4.6):
+// SPI1 = screens, SPI2 = link to the co-processor (out), SPI3 = link (in, slave),
+// SPI4 = LED drivers. SPI6 sends 3-byte frames, probably the DAC8554; SPI5 is unused so far.
 // DMAMUX1 request ids (RM0433): SPI1 RX 37, SPI2 RX 39, SPI3 RX 61, SPI5 RX 85.
 spi1: SPI.STM32H7_SPI @ {
         sysbus 0x40013000;
@@ -50,12 +51,9 @@ spi2: SPI.STM32H7_SPI @ {
     IRQ -> nvic@36
     DMARecieve -> dmamux1@39
 
-spi3: SPI.STM32H7_SPI @ {
-        sysbus 0x40003C00;
-        rcc RegistrationPeripheralAlias.SPI3
-    }
+// SPI3 receives the co-processor's messages as a slave, which the stock model can't do.
+spi3: SPI.PaxSPISlaveRx @ sysbus <0x40003C00, +0x400>
     IRQ -> nvic@51
-    DMARecieve -> dmamux1@61
 
 spi5: SPI.STM32H7_SPI @ {
         sysbus 0x40015000;
@@ -109,3 +107,8 @@ leds: Miscellaneous.PaxHT16D35A @ spi4
 gpioPortE:
     3 -> leds@0
     4 -> leds@1
+
+// Co-processor link (emu/peripherals/PaxCoprocLink.cs): a stand-in for the F205.
+// The H7 sends MIDI packets on SPI2 and receives the F205's messages on SPI3.
+link: SPI.PaxCoprocLink @ spi2
+    receiver: spi3

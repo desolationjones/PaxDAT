@@ -55,6 +55,18 @@ from the dev container. Every control drives the firmware, and the screens and L
 - Checked by saving settings on the emulated device: the new `settings.dat` reached the
   image and was extracted intact.
 
+**MIDI:** the panel page's MIDI section connects the emulated ports to the host's
+MIDI devices through Web MIDI (Chrome, Edge or Firefox on the machine running the
+browser; the dev container needs no MIDI support). Pick a device per port:
+- **Into the Hapax:** MIDI IN A, MIDI IN B, USB DEVICE, USB HOST (cable 1).
+- **Out of the Hapax:** MIDI OUT A–D, USB DEVICE, USB HOST (every cable goes to the chosen device).
+- A test-note button and a two-way monitor work without any device.
+
+Behind it, `PaxCoprocLink.cs` stands in for the co-processor (EMULATOR_DESIGN §4.6).
+It appends outgoing messages to `re-work/live/midi-out.jsonl` and reads incoming ones
+from `midi-in.jsonl`. In the monitor, `sysbus.spi2.link Send "A" 0x90 60 100` injects a
+note, `Trace true` logs every packet and `Stats` counts them. SysEx is dropped for now.
+
 Single frames: `sysbus.spi1.oled SaveFrame @frame.pgm` in the monitor writes both
 screens side by side as on the panel (128×64 each; `docs/PANEL.md`); `emu/scripts/pgm2png.py frame.pgm
 frame.png 4` converts and scales it.
@@ -67,8 +79,10 @@ If the PC ends at `0x080F4CC0`, the firmware hit a `BKPT` assertion.
 | File | Purpose |
 |---|---|
 | `platforms/stm32h743.repl` | Renode's H743 description, vendored and adapted (DMA model, ADC1/ADC2 split) |
-| `platforms/hapax_h7.repl` | board level: DBGMCU, ADC2, SPI1/2/3/5/6 |
+| `platforms/hapax_h7.repl` | board level: DBGMCU, ADC2, SPI buses and what sits on them |
 | `peripherals/PaxSSD1322.cs` | the two SSD1322 OLED screens on SPI1 |
+| `peripherals/PaxPanelInput.cs`, `PaxHT16D35A.cs` | front-panel inputs ('151 bank) and the two LED drivers |
+| `peripherals/PaxCoprocLink.cs`, `PaxSPISlaveRx.cs` | stand-in for the F205 co-processor: MIDI over SPI2 (out) and SPI3 (in, slave) |
 | `peripherals/PaxSTM32DMA.cs` | stream DMA with circular, double-buffer and half-transfer support |
 | `scripts/hapax_h7.resc` | builds the machine, loads the app at `0x08020000`, attaches the card |
 | `scripts/probe.sh`, `scripts/mkcard.sh`, `scripts/pgm2png.py` | run-and-report helper, card-image builder, frame converter |

@@ -180,20 +180,48 @@ Done in `emu/peripherals/PaxSSD1322.cs`.
 
 ### 4.6 Co-processor and link
 
-- **Finding the link** comes first in E3. On the F205 side, SPI1 or SPI3 are
-  the candidates. On the H7 side, it's whichever SPI isn't screens, DAC, ADC
-  or LEDs. The protocol (framing, MIDI packets, port numbers, any status or
-  heartbeat) is read from both images. "NO SCREENS+PADS" and "DEBUG ENABLED"
-  hint at modes that may help.
-- **MIDI DIN** is modelled at the UART byte level and bridged to host MIDI
-  ports. Each emulated port (A–D in, A–D out) appears as one host port.
-- **Fallback:** if the F205 is too hard early on, a stand-in model can speak
-  the H7 side of the link directly. That would unblock MIDI for the H7, but
-  it loses fidelity, so it's only a stepping stone.
+- **The link (found, 2026-12-16).** No UART is used on the H7. Two SPIs carry the
+  link, both set up by `FUN_080f7880` (called from the main init `FUN_08152dd8`):
+
+  | Direction | H7 side | Framing |
+  |---|---|---|
+  | H7 → F205 | **SPI2**, master, half-duplex transmit, 8-bit, DMA | batches of 4-byte packets `[status, data1, data2, destination]`, built and sent once per 1 ms SysTick by `FUN_080f7c20` |
+  | F205 → H7 | **SPI3**, slave, receive-only, 8-bit, RXP interrupt (IRQ 51) | one byte per interrupt into a 16 KB ring (`0x24042668`, write index `0x24042624`, read index `0x24042664`). A TIM14 interrupt (IRQ 45) feeds the bytes to a nanopb stream decoder: varint length (≤ 74), then the message |
+
+  - **F205 → H7 message** (nanopb descriptor `0x081909A0`, a oneof): field 1 = 4
+    fixed bytes, the same `[status, data1, data2, source]` record as the outgoing
+    packets; field 2 = { string[32], string[32], u8, u8 } (probably a USB device's
+    name and maker); fields 3 and 4 = empty messages (probably connect/disconnect
+    signals). The handler (`0x08150E9C`) re-frames field 1 byte by byte: a byte with
+    bit 7 set starts a record, so only the status byte may have it.
+  - **Port codes** (`FUN_0814ef0c` out, `FUN_0814ef60` in; FORMAT.md port kinds):
+
+    | Port | Outgoing destination | Incoming source |
+    |---|---|---|
+    | MIDI DIN A, B, C, D | 7, 8, 9, 10 | A = 2, B = 3 |
+    | USB DEVICE cable 1 / 2–16 | 0x0B / 0x41–0x4F | 4 / 0x23–0x31 |
+    | USB HOST cable 1 / 2–16 | 0x0C / 0x50–0x5E | 5 / 0x32–0x40 |
+
+    An unknown incoming code stops the firmware with `INVALID MIDI MESSAGE`
+    (`project_router.cpp:110`). The input codes were confirmed on the Hapax's own
+    MIDI monitor in the emulator.
+  - Notes, pitch bend and note-offs on CV/gate tracks never reach the link: the
+    sender diverts them to the CV/gate outputs (`FUN_080f7520`).
+  - A batch can start with `[x, 0, 0, 0x22]`; not seen yet, meaning unknown.
+  - Clock (`F8`) and start/stop went to DIN A and to USB DEVICE cable 16 in the
+    test project (probably its clock-out settings; not checked).
+- **Stand-in (done):** `PaxCoprocLink.cs` on SPI2 and `PaxSPISlaveRx.cs` in place of
+  SPI3 speak the H7's side of this protocol directly, and the virtual panel bridges
+  them to host MIDI devices through Web MIDI (`emu/README.md`). SysEx doesn't fit the
+  4-byte record and is dropped for now. Fields 2–4 aren't sent.
+- **Next, for fidelity:** run the F205 image (`re-work/carved/boot_0x08000000.bin`)
+  as a second machine, with its DIN UARTs bridged instead. That would also show
+  how the F205 handles SysEx, USB enumeration (fields 2–4) and the `0x22` packet.
 
 ### 4.7 CV/gate
 
-- DAC8554: decode the 24-bit SPI frames into four channel values. With
+- DAC8554: probably on SPI6, which sends 3-byte frames (master, full duplex, CPOL 1).
+  Decode the 24-bit SPI frames into four channel values. With
   `calibration.dat` they can be shown as volts.
 - MCP3202: answer conversions from front-end sliders.
 - Gates: GPIO levels.
@@ -268,6 +296,9 @@ Done in `emu/peripherals/PaxSSD1322.cs`.
 - **LEDs (E2 done, pending owner checks):** `PaxHT16D35A.cs` decodes both LED
   drivers on SPI4. The virtual panel lights pads (RGB), six RGB buttons and 46
   single-colour buttons from the firmware's own output (`PANEL.md`).
+- **MIDI (E3, stand-in done):** the link to the co-processor is decoded (§4.6).
+  A stand-in model speaks it, so MIDI flows both ways between the firmware and host
+  devices through the virtual panel. Running the real F205 image is still to do.
 
 E0 and E1 need no further hardware information. E2 needs the panel layout,
 and E4 the analogue front-end details. The OLED module markings speed up E1
@@ -280,7 +311,7 @@ but aren't strictly needed.
 | 1 | OLED panel resolution: 128×64 on every other SSD1322 segment? | count pixels on a real screen, or the module markings (controller is known: SSD1322) |
 | 2 | Which control sits on which mux input (layout: `PANEL.md`) | a probe session in E2 |
 | 3 | HT16D35A wiring to the pads (it's on SPI4) | its display-RAM writes on SPI4; datasheet |
-| 4 | H7 ↔ F205 link and protocol | both images, E3 |
+| 4 | ~~H7 ↔ F205 link and protocol~~ ✅ SPI2 out, SPI3 in (§4.6); the F205 side is still unread | both images, E3 |
 | 5 | What the H7 ADCs measure | firmware; board traces |
 | 6 | H7 read protection level; bootloader contents | SWD (§4.8) |
 | 7 | How the F205 gets programmed (ROM bootloader driven by the H7, or by the H7 bootloader) | firmware; trace from the F205's BOOT0/NRST pins |
