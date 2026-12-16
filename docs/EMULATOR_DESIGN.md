@@ -243,15 +243,13 @@ Done in `emu/peripherals/PaxSSD1322.cs`.
   - **Speed:** the machines synchronise every 1 ms of virtual time and the F205 runs at
     a 50 MIPS budget; together they run at about real time, like the H7 alone. The link
     adds up to about 1–2 ms of latency.
-- **Open: note-offs through a track input are lost.** No MIDI thru routing is enabled
-  in the test setup; this is about a track whose input is a MIDI port, where incoming
-  messages go through the track's recorder and MIDI effects to the track's output.
-  With the real F205 in the loop, a note played into DIN A on a track whose input is
-  ALL ACTIVE comes out of the track's output as a note-on only; its 0x80 note-off never
-  does, stopped or playing. The F205's messages are correct, so this happens in the H7
-  firmware's input router (`FUN_081046d4`) in this configuration. Check on the device;
-  if the note-off comes out there, something in the emulated H7 differs. MIDI thru
-  routings (input copied straight to an output) are untested.
+- **Note-offs at a track input (solved):** notes played into Track 1's MIDI input came
+  out as note-ons only. Not an emulator fault: Track 1 of the test project has Live
+  mode PLAY = HOLD (track field `@0x1a`, FORMAT.md), so it ignores note-offs and holds
+  notes until they're played again. With PLAY off, 0x80 note-offs and velocity-0
+  note-ons (sent on by the F205 as 0x80) both come out. Found by hooking the H7's note
+  handlers (`FUN_081046d4` → `FUN_0810bea8` → `FUN_0810bc9c`, which returns early when
+  the track holds). MIDI thru routings (input copied straight to an output) are untested.
 - **Still to look at:** SysEx, USB enumeration (fields 2–4) and the `0x22` packet.
 
 ### 4.7 CV/gate
@@ -275,9 +273,8 @@ Done in `emu/peripherals/PaxSSD1322.cs`.
   input, IN 1 sets the pitch (12 semitones per volt, 0 V = note 62) and IN 2 the gate
   and velocity (`FUN_080f6ce8`). `PaxCvIn.cs` sets the ADC2 pin voltages; without it
   both jacks read +5 V.
-- **Open:** the firmware's CV/GATE note-offs don't reach the track's MIDI output,
-  like 0x80 note-offs arriving at a track's MIDI input (§4.6, which also shows that
-  the real co-processor sends the H7 nothing but 0x80 note-offs). Check on the device.
+- The missing CV/GATE note-offs in the first test had the same cause as in §4.6: Track 1
+  of the test project is in Live mode HOLD.
 
 ### 4.8 Validation against the real device
 

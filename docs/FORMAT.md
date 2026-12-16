@@ -132,9 +132,10 @@ The offsets are stable names for the editor even where the meaning is unknown.
   val32 @0x0c                   ✅ TRACK TYPE: 0 POLY, 1 MPE, 2 DRUM (AFTR = MPE + @0x10)
 2c 34  Output (§3.1.1)
 2b 33  Inputs (§3.1.2)
-  val8  @0x18                   60 by default; 0/12/24/36 seen  🟡 root note / range
+  val8  @0x18                   Live mode KEY: lowest note of the pad keyboard (60 by default; 0 = C0) ✅ emulator
   val8  @0x19                   enum; renumbered by migration from < v18  ❓ (clock/rate-like)
-  val8  @0x1a                   1 on tracks with an instrument or notes  ❓
+  val8  @0x1a                   Live mode PLAY: 0 = off, 1 = HOLD ✅ emulator (RELATCH probably 2). With HOLD, the
+                                track ignores note-offs at its MIDI input (FUN_0810bc9c returns early)
   val8  @0x1b                   3  ❓
   val8  @0x1d                   0  ❓ (separate reader: since v15)
   val8  @0x1c                   100  ❓
@@ -523,7 +524,7 @@ or a capture.
 | Timing | Max zoom ×48 per 16th step; envelope: "48 clock ticks = 1 step" | **192 PPQN, 48 ticks per step** ✅. Note positions and automation points are in ticks |
 | Pattern params | RUN (–– REVERSE PING-PONG RND BAR RND BEAT RND 1/16), TRIG (FREE/RESTART), LENGTH 1 step–32 bars (512 steps), PC/MSB/LSB, COLOR RGB1–8, FOLLOW 1/2 (–– STOP NEXT PREVIOUS ANY OTHER FIRST LAST RSTR) with probability, FOLLOW LEN, loop points, pattern mute | §3.2 bitfields 📖: 3-bit = RUN, 1-bit = TRIG, 10-bit = LENGTH, 3 × u8 `ff` = PC/MSB/LSB (`ff` = none), 4-bit fields = FOLLOW 1/2 and COLOR, 7-bit `100` = follow probability, 10-bit = FOLLOW LEN, u16 0 / u16 ffff = loop start/end, 1-bit = mute. The varying 7-bit `0x3c` field is likely piano-roll scroll (UI state) |
 | Track 16 | Track 16 is the **transpose (TRSP) leader** | why the FX chain special-cases index 15 (§3.3) |
-| Track settings | output port (MIDI A–D, USB DEVICE/HOST × **16 virtual cables**, CV/GATE 1–4, CV 1–4, GATE 1–4), output channel; input port (––, MIDI A–D, USB D/H, ALL ACTIVE), input channel (1–16, ALL); quantize (–– 1/64 1/32 1/24 1/16), strength %; pTRSP, pSCALE; track name; mono edit; instrument def; **time elasticity %** (per track); track type POLY / DRUM / MPE / **AFTR** | Port index of 4 bits = 16 virtual cables. `val16 @0x48 = 10000` = elasticity 100.00 %. The `opt<cstr> @0x264` is the **track name** (the instrument def sets it). Located by capture ✅: track type `@0x0c` + AFTR flag `@0x10`, mono edit `@0x261`, pSCALE `@0x287`, pTRSP `@0x286`, quantize and strength in the FX chain (§3.3). The remaining `@0x18…@0x1e` fields are probably live-mode scale/key 📖 (unconfirmed) |
+| Track settings | output port (MIDI A–D, USB DEVICE/HOST × **16 virtual cables**, CV/GATE 1–4, CV 1–4, GATE 1–4), output channel; input port (––, MIDI A–D, USB D/H, ALL ACTIVE), input channel (1–16, ALL); quantize (–– 1/64 1/32 1/24 1/16), strength %; pTRSP, pSCALE; track name; mono edit; instrument def; **time elasticity %** (per track); track type POLY / DRUM / MPE / **AFTR** | Port index of 4 bits = 16 virtual cables. `val16 @0x48 = 10000` = elasticity 100.00 %. The `opt<cstr> @0x264` is the **track name** (the instrument def sets it). Located by capture ✅: track type `@0x0c` + AFTR flag `@0x10`, mono edit `@0x261`, pSCALE `@0x287`, pTRSP `@0x286`, quantize and strength in the FX chain (§3.3). `@0x18` = Live KEY and `@0x1a` = Live PLAY (HOLD) ✅ emulator; the remaining `@0x19`, `@0x1b…@0x1e` are probably more live-mode settings (scale, colour, view) 📖 |
 | Project settings | pSCALE on/off, key, scale, STICK (down/up/filter), time signature (upper and lower numeral), TR16 TRSP (off/TRSP/CHRD) | the 8 `val8` globals in `0d` 📖. The scale list grew over versions (firmware remap for < v11 clamps at 66) |
 | Tempo | BPM shared by both projects, with fine digits | u16 at the start of `0d`, **BPM × 10** ✅ (capture: 1205 = 120.5) |
 | Project LFO A+B | wave (SINE TRI RAMP SQUARE RANDOM FLAT), SYNC, RATE 64 bars–1/128, PHASE ±180°, FLAT level | **the two `24 32` blocks** 📖 (`[0,1,60,10,0,50]`) |
@@ -617,7 +618,7 @@ remap.
 |---|---|---|
 | 1 | Note payload | ✅ solved, except for padding-like bits (byte 3 bits 1–7; byte 7 on poly notes): preserve them |
 | 2 | Enums | ✅ see §12. Left: TRIG default, mod-source ids, CV output numbering |
-| 3 | Field order | ✅ project settings mostly; track settings mostly. Left: globals +11/+12, track `@0x18…@0x1e`, `@0x2b`, `@0x14`, `@0x15`, `@0x4a` (live-mode and misc) |
+| 3 | Field order | ✅ project settings mostly; track settings mostly. Left: globals +11/+12, track `@0x19`, `@0x1b…@0x1e`, `@0x2b`, `@0x14`, `@0x15`, `@0x4a` (live-mode and misc) |
 | 4 | Tempo | ✅ BPM × 10 |
 | 5 | drums/mpe/AFTR | ✅ structure. Left: which curve is pressure vs timbre |
 | 6 | Capacity | shared RAM arena; size still to find |
