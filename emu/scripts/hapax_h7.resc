@@ -10,6 +10,7 @@ include @emu/peripherals/PaxSTM32DMA.cs
 include @emu/peripherals/PaxSSD1322.cs
 include @emu/peripherals/PaxPanelInput.cs
 include @emu/peripherals/PaxHT16D35A.cs
+include @emu/peripherals/PaxWire.cs
 include @emu/peripherals/PaxSPISlaveRx.cs
 include @emu/peripherals/PaxCoprocLink.cs
 include @emu/peripherals/PaxDAC8554.cs

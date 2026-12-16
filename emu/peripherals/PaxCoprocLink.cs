@@ -14,6 +14,7 @@
 //   Source codes (FUN_0814ef60): 2 = MIDI IN A, 3 = MIDI IN B; USB DEVICE cable 1 = 4,
 //   cables 2-16 = 0x23-0x31; USB HOST cable 1 = 5, cables 2-16 = 0x32-0x40. Any other
 //   code stops the firmware with "INVALID MIDI MESSAGE" (project_router.cpp:110).
+//   A note-on with velocity 0 arrives as a note-off (0x80, velocity 0), as the F205 sends it.
 //   Fields 2-4 (two 32-char strings + two small ints; two empty messages) look like USB
 //   device information and are not sent yet.
 //
@@ -23,7 +24,14 @@
 //   MidiInFile   JSON lines read from the end, {"port":"A","data":[s,d1,d2]}; polled every 5 ms
 //   Send("A", status, d1, d2) injects one message from the monitor.
 //
+// With ForwardWire set (live.sh's default), the real F205 image runs as a second machine:
+// every byte is also put on that wire for its SPI1 (PaxWire.cs, PaxF2SPISlaveRx.cs) and the
+// DIN ports belong to its UARTs (PaxMidiDin.cs). USB isn't emulated on the F205, so this
+// model keeps handling the USB ports: it writes USB-bound messages itself and slots
+// incoming USB messages in between the F205's (PaxSPISlaveRx.FeedMessage).
+//
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -57,6 +65,7 @@ namespace Antmicro.Renode.Peripherals.SPI
 
         public byte Transmit(byte data)
         {
+            forward?.Enqueue(data);
             packet[packetIndex++] = data;
             if(packetIndex == 4)
             {
@@ -141,6 +150,17 @@ namespace Antmicro.Renode.Peripherals.SPI
             }
         }
 
+        /// <summary>Wire to the emulated F205's SPI1, or null for the stand-in.</summary>
+        public string ForwardWire
+        {
+            get => forwardWire;
+            set
+            {
+                forwardWire = value;
+                forward = string.IsNullOrEmpty(value) ? null : PaxWire.Get(value);
+            }
+        }
+
         /// <summary>Log every packet in both directions at Info level.</summary>
         public bool Trace { get; set; }
 
@@ -160,16 +180,21 @@ namespace Antmicro.Renode.Peripherals.SPI
             {
                 return;
             }
+            var name = DestinationName(dest);
+            if(forward != null && !name.StartsWith("usb"))
+            {
+                return; // the F205's UARTs carry the DIN ports
+            }
             var n = MessageLength(status);
             var sb = new StringBuilder();
             sb.Append("{\"t\":").Append((long)machine.ElapsedVirtualTime.TimeElapsed.TotalMilliseconds)
-              .Append(",\"port\":\"").Append(DestinationName(dest)).Append('"').Append(",\"data\":[").Append(status);
+              .Append(",\"port\":\"").Append(name).Append('"').Append(",\"data\":[").Append(status);
             if(n > 1) sb.Append(',').Append(d1);
             if(n > 2) sb.Append(',').Append(d2);
             sb.Append("]}\n");
             try
             {
-                File.AppendAllText(midiOutPath, sb.ToString());
+                PaxWire.Append(midiOutPath, sb.ToString());
             }
             catch(IOException e)
             {
@@ -195,8 +220,14 @@ namespace Antmicro.Renode.Peripherals.SPI
             rec[1] = (byte)(n > 1 && data.Length > 1 ? data[1] & 0x7F : 0);
             rec[2] = (byte)(n > 2 && data.Length > 2 ? data[2] & 0x7F : 0);
             rec[3] = (byte)port;
+            if((rec[0] & 0xF0) == 0x90 && rec[2] == 0)
+            {
+                // The F205 turns a note-on with velocity 0 into a note-off, from DIN and USB
+                // alike (FUN_0800cc64, FUN_0800ccd8; seen with the emulated F205).
+                rec[0] = (byte)(0x80 | (rec[0] & 0x0F));
+            }
             // varint length, then field 1 (wire type 2, length 4) of the top-level message
-            receiver.Feed(new byte[] { 6, 0x0A, 4, rec[0], rec[1], rec[2], rec[3] });
+            receiver.FeedMessage(new byte[] { 6, 0x0A, 4, rec[0], rec[1], rec[2], rec[3] });
             MessagesIn++;
             if(Trace)
             {
@@ -254,9 +285,9 @@ namespace Antmicro.Renode.Peripherals.SPI
                         foreach(var line in text.Substring(0, end).Split('\n'))
                         {
                             var m = Regex.Match(line, "\"port\":\"([A-Za-z0-9]+)\",\"data\":\\[([0-9,]*)\\]");
-                            if(!m.Success)
+                            if(!m.Success || (forward != null && !m.Groups[1].Value.StartsWith("usb")))
                             {
-                                continue;
+                                continue; // with the F205 emulated, its UARTs take ports A and B
                             }
                             var parts = m.Groups[2].Value.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
                             var bytes = new List<byte>();
@@ -281,6 +312,8 @@ namespace Antmicro.Renode.Peripherals.SPI
         private readonly byte[] packet = new byte[4];
         private int packetIndex;
         private string midiOutPath;
+        private string forwardWire;
+        private ConcurrentQueue<byte> forward;
         private string midiInFile;
         private long inputOffset;
     }

@@ -1,0 +1,56 @@
+// Hapax main board, STM32F205RCT7 co-processor side (docs/EMULATOR_DESIGN.md §2, §4.6).
+// Builds on stm32f205.repl (Renode's STM32F4 description, adapted).
+using "emu/platforms/stm32f205.repl"
+
+// USB OTG cores (FS = USB DEVICE, HS = USB HOST, probably): not emulated. These stubs keep
+// the registers, report the core as idle after a reset and report the mode the firmware
+// forces (GUSBCFG bit 29 host, bit 30 device) in GINTSTS.CMOD, so set-up finishes.
+otgFs: Python.PythonPeripheral @ sysbus 0x50000000
+    size: 0x40000
+    initable: true
+    script: '''
+if request.IsInit:
+    regs = {}
+elif request.IsWrite:
+    regs[request.Offset] = request.Value
+elif request.Offset == 0x10:
+    request.Value = 0x80000000
+elif request.Offset == 0x14:
+    request.Value = (regs.get(0x14, 0) & ~1) | (1 if regs.get(0x0C, 0) & (1 << 29) else 0)
+else:
+    request.Value = regs.get(request.Offset, 0)
+'''
+
+otgHs: Python.PythonPeripheral @ sysbus 0x40040000
+    size: 0x40000
+    initable: true
+    script: '''
+if request.IsInit:
+    regs = {}
+elif request.IsWrite:
+    regs[request.Offset] = request.Value
+elif request.Offset == 0x10:
+    request.Value = 0x80000000
+elif request.Offset == 0x14:
+    request.Value = (regs.get(0x14, 0) & ~1) | (1 if regs.get(0x0C, 0) & (1 << 29) else 0)
+else:
+    request.Value = regs.get(request.Offset, 0)
+'''
+
+// Link to the H7 (docs/EMULATOR_DESIGN.md §4.6). SPI1 receives the H7's 4-byte MIDI packets
+// as a receive-only slave, which the stock model can't do; SPI3 (master, DMA1 stream 5)
+// sends the nanopb messages to the H7's SPI3. Both run over in-process wires (PaxWire.cs).
+spi1: SPI.PaxF2SPISlaveRx @ sysbus <0x40013000, +0x400>
+    IRQ -> nvic@35
+
+toH7: SPI.PaxWireTx @ spi3
+    wire: "f205-h7"
+
+// MIDI DIN: OUT A-D = USART1, USART2, UART4, USART6; IN A = USART1, IN B = USART3.
+midiDin: Miscellaneous.PaxMidiDin @ sysbus
+    outA: usart1
+    outB: usart2
+    outC: uart4
+    outD: usart6
+    inA: usart1
+    inB: usart3

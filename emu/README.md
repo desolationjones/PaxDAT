@@ -23,6 +23,12 @@ in this repo.
    head -c $((0x172CF8)) "Target Firmware/hapax.bin" > re-work/carved/app_0x08020000.bin
    ```
 
+   **Co-processor image**: the tail from `0x1E0000`, for the emulated F205:
+
+   ```sh
+   tail -c +$((0x1E0000 + 1)) "Target Firmware/hapax.bin" > re-work/carved/f205_0x08004000.bin
+   ```
+
 3. **SD card**: a FAT32 image with your Hapax folder copied into `/HAPAX`
    (needs `dosfstools` and `mtools`). The emulator writes to the card, so run
    it on a copy:
@@ -39,10 +45,16 @@ emu/scripts/probe.sh 3        # run 3 emulated seconds; print PC/SP/LR and a war
 re-work/tools/renode/renode -e 'include @emu/scripts/hapax_h7.resc; start'   # interactive monitor
 ```
 
-**Virtual panel:** `emu/scripts/live.sh [--fresh] [port]` runs the emulator continuously
+**Virtual panel:** `emu/scripts/live.sh [--fresh] [--standin] [port]` runs the emulator continuously
 and serves a virtual Hapax panel at <http://localhost:8090/>. VS Code forwards the port
 from the dev container. Every control drives the firmware, and the screens and LEDs show its output
 (`docs/PANEL.md`). Input is ignored for about 2 s after boot, as on the device.
+
+**Co-processor:** by default the F205's own firmware runs as a second machine
+(`scripts/hapax_f205.resc`) and drives the DIN MIDI ports, so MIDI goes through the
+real co-processor code. USB isn't emulated on the F205, so the USB ports still go
+through the H7-side stand-in. `--standin` runs the H7 alone with the stand-in on every
+port. Both run at about real time; the F205 adds up to 1–2 ms of latency.
 
 **SD card between sessions:**
 - The emulator runs on `re-work/card-run.img` and keeps it, so anything saved on the
@@ -62,10 +74,17 @@ browser; the dev container needs no MIDI support). Pick a device per port:
 - **Out of the Hapax:** MIDI OUT A–D, USB DEVICE, USB HOST (every cable goes to the chosen device).
 - A test-note button and a two-way monitor work without any device.
 
-Behind it, `PaxCoprocLink.cs` stands in for the co-processor (EMULATOR_DESIGN §4.6).
-It appends outgoing messages to `re-work/live/midi-out.jsonl` and reads incoming ones
-from `midi-in.jsonl`. In the monitor, `sysbus.spi2.link Send "A" 0x90 60 100` injects a
-note, `Trace true` logs every packet and `Stats` counts them. SysEx is dropped for now.
+Behind it, outgoing messages are appended to `re-work/live/midi-out.jsonl` and incoming
+ones read from `midi-in.jsonl` (EMULATOR_DESIGN §4.6): by `PaxMidiDin.cs` on the F205's
+UARTs for the DIN ports, and by `PaxCoprocLink.cs` on the H7 for USB (and for every
+port with `--standin`). In the monitor (the H7 is selected; `mach set "f205"` switches):
+- `sysbus.spi2.link Send "usbd1" 0x90 60 100` injects a note at the H7, `Trace true`
+  logs every packet and `Stats` counts them;
+- `sysbus.spi3 Trace true` logs every message the F205 sends the H7;
+- on the F205, `sysbus.midiDin Send "A" 0x90 60 100` plays a note into DIN IN A and
+  `sysbus.midiDin Trace true` logs the DIN traffic.
+
+SysEx isn't passed in or out yet.
 
 **CV and gate:** the panel page's CV section shows the four CV outputs as meters
 (−5 to +5 V at the nominal scale, with a 1 V/octave note hint, 0 V = C5) and the four
@@ -91,7 +110,9 @@ If the PC ends at `0x080F4CC0`, the firmware hit a `BKPT` assertion.
 | `platforms/hapax_h7.repl` | board level: DBGMCU, ADC2, SPI buses and what sits on them |
 | `peripherals/PaxSSD1322.cs` | the two SSD1322 OLED screens on SPI1 |
 | `peripherals/PaxPanelInput.cs`, `PaxHT16D35A.cs` | front-panel inputs ('151 bank) and the two LED drivers |
-| `peripherals/PaxCoprocLink.cs`, `PaxSPISlaveRx.cs` | stand-in for the F205 co-processor: MIDI over SPI2 (out) and SPI3 (in, slave) |
+| `peripherals/PaxCoprocLink.cs`, `PaxSPISlaveRx.cs` | H7 side of the link: SPI2 (out) and SPI3 (in, slave); the stand-in for the F205 (USB ports, or all with `--standin`) |
+| `platforms/stm32f205.repl`, `hapax_f205.repl`, `scripts/hapax_f205.resc` | the F205 co-processor as a second machine (Renode's F4 description, adapted; USB OTG stubs) |
+| `peripherals/PaxWire.cs`, `PaxF2SPISlaveRx.cs`, `PaxMidiDin.cs` | link between the machines, the F205's SPI1 slave, its DIN UARTs bridged to the MIDI files |
 | `peripherals/PaxDAC8554.cs`, `PaxCvIn.cs` | CV outputs (DAC8554 on SPI6) and the four gate pins; CV inputs (ADC2) |
 | `peripherals/PaxSTM32DMA.cs` | stream DMA with circular, double-buffer and half-transfer support |
 | `scripts/hapax_h7.resc` | builds the machine, loads the app at `0x08020000`, attaches the card |

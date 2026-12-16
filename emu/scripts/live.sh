@@ -1,7 +1,11 @@
 #!/bin/sh
 # Run the emulator continuously behind the virtual panel.
-# usage: emu/scripts/live.sh [--fresh] [port=8090]
+# usage: emu/scripts/live.sh [--fresh] [--standin] [port=8090]
 # Then open http://localhost:<port>/ (VS Code forwards the port from the dev container).
+#
+# By default the F205 co-processor image runs as a second machine and handles the DIN
+# MIDI ports (USB ports still go through the H7-side stand-in). --standin skips the F205
+# and lets PaxCoprocLink.cs speak for it on every port: faster, but less faithful.
 #
 # The SD card is re-work/card-run.img and is kept between sessions, so projects
 # saved on the emulated device survive. --fresh (or a missing card) replaces it with
@@ -12,10 +16,15 @@
 set -eu
 cd "$(dirname "$0")/../.."
 FRESH=0
-if [ "${1:-}" = "--fresh" ]; then
-  FRESH=1
+COPROC=1
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --fresh) FRESH=1 ;;
+    --standin) COPROC=0 ;;
+    *) break ;;
+  esac
   shift
-fi
+done
 PORT=${1:-8090}
 MONITOR=${MONITOR_PORT:-1234}
 RENODE=${RENODE:-re-work/tools/renode/renode}
@@ -59,8 +68,22 @@ sysbus.spi2.link MidiOutPath @$PWD/$LIVE/midi-out.jsonl
 sysbus.spi2.link MidiInFile @$PWD/$LIVE/midi-in.jsonl
 sysbus.spi6.cv CvStatePath @$PWD/$LIVE/cv.json
 sysbus.cvIn InputFile @$PWD/$LIVE/cv-in.json
-start
 RESC
+if [ "$COPROC" = 1 ]; then
+  cat >> "$LIVE/run.resc" <<RESC
+sysbus.spi2.link ForwardWire "h7-f205"
+sysbus.spi3 InputWire "f205-h7"
+include @emu/scripts/hapax_f205.resc
+logLevel 3
+sysbus.midiDin MidiOutPath @$PWD/$LIVE/midi-out.jsonl
+sysbus.midiDin MidiInFile @$PWD/$LIVE/midi-in.jsonl
+mach set "h7"
+RESC
+  echo "co-processor: emulated F205 (--standin to use the stand-in)"
+else
+  echo "co-processor: stand-in"
+fi
+echo start >> "$LIVE/run.resc"
 echo "log: $LIVE/renode.log"
 "$RENODE" --disable-gui -P "$MONITOR" "$LIVE/run.resc" </dev/null >"$LIVE/renode.log" 2>&1 &
 RENODE_PID=$!

@@ -4,14 +4,23 @@
 // Renode's STM32H7_SPI model is master-only.
 //
 // The firmware enables RXPIE and reads one byte from RXDR per interrupt (IRQ_51), so the
-// IRQ is held high while the receive FIFO holds data and RXPIE is set. Bytes arrive
-// through Feed(), called by the co-processor link model (PaxCoprocLink.cs).
+// IRQ is held high while the receive FIFO holds data and RXPIE is set.
 //
+// Bytes arrive in one of two ways:
+// - stand-in: FeedMessage()/Feed() from the link model (PaxCoprocLink.cs);
+// - emulated co-processor: InputWire names the wire the F205's SPI3 sends on (PaxWire.cs),
+//   drained every 100 µs of virtual time. FeedMessage() then still works (for USB, which
+//   the F205 model doesn't emulate): its messages are slotted in between the F205's,
+//   tracked by their varint length prefixes.
+//
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
+using Antmicro.Renode.Peripherals.Timers;
+using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.SPI
 {
@@ -20,6 +29,9 @@ namespace Antmicro.Renode.Peripherals.SPI
         public PaxSPISlaveRx(IMachine machine)
         {
             IRQ = new GPIO();
+            drain = new LimitTimer(machine.ClockSource, 1000000, this, "spiDrain", limit: 100, direction: Direction.Ascending,
+                enabled: true, eventEnabled: true, autoUpdate: true);
+            drain.LimitReached += Drain;
             Reset();
         }
 
@@ -28,6 +40,8 @@ namespace Antmicro.Renode.Peripherals.SPI
             lock(fifo)
             {
                 fifo.Clear();
+                pending.Clear();
+                lengthValue = lengthShift = remaining = 0;
             }
             cr1 = cr2 = cfg1 = cfg2 = ier = i2scfgr = 0;
             cfg1 = 0x00070007;
@@ -50,6 +64,111 @@ namespace Antmicro.Renode.Peripherals.SPI
                 }
             }
             Update();
+        }
+
+        /// <summary>Queue one whole message (varint length included).</summary>
+        public void FeedMessage(byte[] message)
+        {
+            if(input == null)
+            {
+                Feed(message);
+                return;
+            }
+            lock(fifo)
+            {
+                pending.Enqueue(message);
+            }
+        }
+
+        public string InputWire
+        {
+            get => inputWire;
+            set
+            {
+                inputWire = value;
+                input = string.IsNullOrEmpty(value) ? null : PaxWire.Get(value);
+            }
+        }
+
+        public long WireBytes { get; private set; }
+
+        /// <summary>Log every message that arrives over the wire at Info level.</summary>
+        public bool Trace { get; set; }
+
+        private void Drain()
+        {
+            if(input == null)
+            {
+                return;
+            }
+            var any = false;
+            lock(fifo)
+            {
+                while(input.TryDequeue(out var b))
+                {
+                    Track(b);
+                    if(fifo.Count < FifoLimit)
+                    {
+                        fifo.Enqueue(b);
+                    }
+                    else
+                    {
+                        Overruns++;
+                    }
+                    WireBytes++;
+                    any = true;
+                }
+                while(pending.Count > 0 && lengthShift == 0 && remaining == 0)
+                {
+                    foreach(var b in pending.Dequeue())
+                    {
+                        fifo.Enqueue(b);
+                    }
+                    any = true;
+                }
+            }
+            if(any)
+            {
+                Update();
+            }
+        }
+
+        // Follows the F205's stream: a varint length, then that many bytes.
+        private void Track(byte b)
+        {
+            if(Trace)
+            {
+                traced.Add(b);
+            }
+            if(remaining > 0)
+            {
+                if(--remaining == 0)
+                {
+                    LogTraced();
+                }
+                return;
+            }
+            lengthValue |= (b & 0x7F) << lengthShift;
+            if((b & 0x80) != 0)
+            {
+                lengthShift += 7;
+                return;
+            }
+            remaining = lengthValue;
+            lengthValue = lengthShift = 0;
+            if(remaining == 0)
+            {
+                LogTraced();
+            }
+        }
+
+        private void LogTraced()
+        {
+            if(traced.Count > 0)
+            {
+                this.Log(LogLevel.Info, "from F205: {0}", System.BitConverter.ToString(traced.ToArray()));
+                traced.Clear();
+            }
         }
 
         public uint ReadDoubleWord(long offset)
@@ -144,6 +263,12 @@ namespace Antmicro.Renode.Peripherals.SPI
         }
 
         private readonly Queue<byte> fifo = new Queue<byte>();
+        private readonly Queue<byte[]> pending = new Queue<byte[]>();
+        private readonly LimitTimer drain;
+        private ConcurrentQueue<byte> input;
+        private string inputWire;
+        private int lengthValue, lengthShift, remaining;
+        private readonly List<byte> traced = new List<byte>();
         private uint cr1, cr2, cfg1, cfg2, ier, i2scfgr;
 
         private const int FifoLimit = 4096;

@@ -1,0 +1,25 @@
+# Add the STM32F205 co-processor as a second machine (EMULATOR_DESIGN §4.6).
+# Include after hapax_h7.resc (which also loads PaxWire.cs); the H7's link model must forward to it:
+#   sysbus.spi2.link ForwardWire "h7-f205"   and   sysbus.spi3 InputWire "f205-h7"   (on the H7)
+# The image is the tail of hapax.bin from 0x1E0000, linked at 0x08004000; the F205's own
+# bootloader (the first 16 KB of its flash) isn't in hapax.bin, so the core starts the app
+# directly, as on the H7.
+
+include @emu/peripherals/PaxF2SPISlaveRx.cs
+include @emu/peripherals/PaxMidiDin.cs
+
+mach create "f205"
+# Variables belong to the selected machine, so this one is set after creating it.
+$coprocApp?=@re-work/carved/f205_0x08004000.bin
+$coprocMips?=50
+machine LoadPlatformDescription @emu/platforms/hapax_f205.repl
+sysbus LoadBinary $coprocApp 0x08004000
+cpu VectorTableOffset 0x08004000
+
+# The F205 mostly idles; a smaller instruction budget than its 120 MHz keeps up and costs
+# less host time.
+cpu PerformanceInMips $coprocMips
+
+# The machines synchronise every millisecond of virtual time: the link's added latency
+# stays at about 1 ms, and syncing more often slows the emulation down.
+emulation SetGlobalQuantum "0.001"

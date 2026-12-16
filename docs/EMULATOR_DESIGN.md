@@ -209,16 +209,47 @@ Done in `emu/peripherals/PaxSSD1322.cs`.
   - Notes, pitch bend and note-offs on CV/gate tracks never reach the link: the
     sender diverts them to the CV/gate outputs (`FUN_080f7520`).
   - A batch can start with `[x, 0, 0, 0x22]`; not seen yet, meaning unknown.
-  - Clock (`F8`) and start/stop went to DIN A and to USB DEVICE cable 16 in the
-    test project (probably its clock-out settings; not checked).
-- **Stand-in (done):** `PaxCoprocLink.cs` on SPI2 and `PaxSPISlaveRx.cs` in place of
-  SPI3 speak the H7's side of this protocol directly, and the virtual panel bridges
-  them to host MIDI devices through Web MIDI (`emu/README.md`). SysEx doesn't fit the
-  4-byte record and is dropped; the real device ignores SysEx too (owner), probably
-  filtered by the co-processor. Fields 2–4 aren't sent.
-- **Next, for fidelity:** run the F205 image (`re-work/carved/boot_0x08000000.bin`)
-  as a second machine, with its DIN UARTs bridged instead. That would also show
-  how the F205 handles SysEx, USB enumeration (fields 2–4) and the `0x22` packet.
+  - In the test project, clock (`F8`) goes to DIN A and to USB DEVICE cable 16, but
+    start and stop only to USB DEVICE cable 16 (probably its clock-out settings; not
+    checked).
+- **Stand-in (`live.sh --standin`):** `PaxCoprocLink.cs` on SPI2 and `PaxSPISlaveRx.cs`
+  in place of SPI3 speak the H7's side of this protocol directly, and the virtual panel
+  bridges them to host MIDI devices through Web MIDI (`emu/README.md`). SysEx doesn't
+  fit the 4-byte record and is dropped; the real device ignores SysEx too (owner).
+  Fields 2–4 aren't sent. Like the F205, it turns a velocity-0 note-on into a 0x80
+  note-off.
+- **Emulated co-processor (done, the default):** the F205 image runs as a second
+  Renode machine (`emu/scripts/hapax_f205.resc`, `emu/platforms/hapax_f205.repl`).
+  - **Image:** the tail of `hapax.bin` from `0x1E0000`, linked at **`0x08004000`**
+    (pointer voting: 202 string hits against 66 for the next base). The F205's own
+    bootloader, in the first 16 KB of its flash, isn't in `hapax.bin`; the emulator
+    starts the app directly. Decompiled with Ghidra like the H7 image
+    (`re-work/out-f205/`, local).
+  - **Its side of the link:** SPI1 is a receive-only slave whose interrupt (IRQ 35)
+    collects the 4-byte packets and dispatches on the destination: 7–10 to the DIN
+    UART queues, 0x0B/0x0C (and cables) to USB, 0x22 to commands. SPI3 is a master that
+    sends the nanopb messages by DMA1 stream 5.
+  - **DIN ports:** all five U(S)ARTs run at 31250 baud. OUT A–D = USART1, USART2,
+    UART4, USART6; IN A = USART1 (receive), IN B = USART3. On output, a 0x80 note-off
+    may be sent as a velocity-0 note-on to keep running status (a per-port flag).
+  - **Note-offs:** the F205 turns every incoming velocity-0 note-on into a 0x80
+    note-off before passing it to the H7, from DIN (seen) and from USB (`FUN_0800cc64`,
+    `FUN_0800ccd8`). So the H7 only ever sees 0x80 note-offs.
+  - **Models:** `PaxF2SPISlaveRx.cs` (SPI1), `PaxWire.cs` (in-process byte queues
+    between the machines; each side drains its queue every 100 µs on its own clock),
+    `PaxMidiDin.cs` (UARTs to and from the same `midi-*.jsonl` files as the stand-in).
+    USB isn't emulated: stubs let the OTG cores finish their set-up, and the H7-side
+    stand-in keeps handling the USB ports, slotting its messages in between the F205's.
+  - **Speed:** the machines synchronise every 1 ms of virtual time and the F205 runs at
+    a 50 MIPS budget; together they run at about real time, like the H7 alone. The link
+    adds up to about 1–2 ms of latency.
+- **Open: MIDI thru drops note-offs.** With the real F205 in the loop, a note played
+  into DIN A on a track whose input is ALL ACTIVE comes out of the track's output as a
+  note-on only; its 0x80 note-off never does, stopped or playing. The F205's messages
+  are correct, so this is the H7 firmware (`FUN_081046d4`) in this configuration.
+  Check on the device; if it plays the note-off there, something in the emulated
+  H7 differs.
+- **Still to look at:** SysEx, USB enumeration (fields 2–4) and the `0x22` packet.
 
 ### 4.7 CV/gate
 
@@ -241,10 +272,9 @@ Done in `emu/peripherals/PaxSSD1322.cs`.
   input, IN 1 sets the pitch (12 semitones per volt, 0 V = note 62) and IN 2 the gate
   and velocity (`FUN_080f6ce8`). `PaxCvIn.cs` sets the ADC2 pin voltages; without it
   both jacks read +5 V.
-- **Open:** the firmware's CV/GATE note-offs, like an incoming 0x80 note-off on MIDI
-  thru, don't reach the track's MIDI output in the emulator. A note-on with velocity 0
-  does. Either the H7 expects the co-processor to turn 0x80 into a velocity-0 note-on,
-  or the router drops them on purpose (`FUN_081046d4`). Check on the device.
+- **Open:** the firmware's CV/GATE note-offs don't reach the track's MIDI output,
+  like 0x80 note-offs on MIDI thru (§4.6, which also shows that the real co-processor
+  sends the H7 nothing but 0x80 note-offs). Check on the device.
 
 ### 4.8 Validation against the real device
 
@@ -292,7 +322,7 @@ Done in `emu/peripherals/PaxSSD1322.cs`.
 | **E5: Firmware workflow** | patch → build image → run; trace and coverage tools; automated regression tests | a deliberately patched string or behaviour shows up in the emulator, and the test suite passes on stock firmware |
 | later | USB device and host | |
 
-**Status (2026-12-16): E0–E2 done, E3 done through a stand-in, E4 done** (`emu/README.md`).
+**Status (2026-12-16): E0–E4 done (USB through a stand-in)** (`emu/README.md`).
 - The stock app boots in Renode without the bootloader. It initialises clocks,
   SDRAM, ADCs, DMA and SPI1–6, then runs its main loop at roughly real-time speed.
 - It mounts the FAT32 card image, reads `settings.dat` and loads the project
@@ -319,7 +349,9 @@ Done in `emu/peripherals/PaxSSD1322.cs`.
 - **MIDI (E3, stand-in done):** the link to the co-processor is decoded (§4.6).
   A stand-in model speaks it, so MIDI flows both ways between the firmware and host
   devices through the virtual panel. The owner confirmed it with real host devices.
-  Running the real F205 image is still to do.
+- **Co-processor (E3 done):** the F205 image runs as a second machine and handles the
+  DIN ports (§4.6); USB still goes through the stand-in. `live.sh --standin` runs the
+  H7 alone.
 - **CV/gate (E4 done):** `PaxDAC8554.cs` decodes the DAC writes and the
   gate pins (§4.7). A track sent to CV/GATE plays its notes as 1 V/octave and its
   gates on the panel. CV IN 1–2 (ADC2) are set from the panel through `PaxCvIn.cs`.
@@ -335,7 +367,7 @@ but aren't strictly needed.
 | 1 | OLED panel resolution: 128×64 on every other SSD1322 segment? | count pixels on a real screen, or the module markings (controller is known: SSD1322) |
 | 2 | Which control sits on which mux input (layout: `PANEL.md`) | a probe session in E2 |
 | 3 | HT16D35A wiring to the pads (it's on SPI4) | its display-RAM writes on SPI4; datasheet |
-| 4 | ~~H7 ↔ F205 link and protocol~~ ✅ SPI2 out, SPI3 in (§4.6); the F205 side is still unread | both images, E3 |
+| 4 | ~~H7 ↔ F205 link and protocol~~ ✅ SPI2 out, SPI3 in, both sides read and emulated (§4.6) | both images, E3 |
 | 5 | What the H7 ADCs measure: ADC2 = CV IN 1–2 ✅ (§4.7); ADC1 and ADC3 still open | firmware; board traces |
 | 6 | H7 read protection level; bootloader contents | SWD (§4.8) |
 | 7 | How the F205 gets programmed (ROM bootloader driven by the H7, or by the H7 bootloader) | firmware; trace from the F205's BOOT0/NRST pins |

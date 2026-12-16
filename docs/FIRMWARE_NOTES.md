@@ -54,7 +54,7 @@ was the better path.
    |---|---|
    | `0x000000–0x172CF8` | application, linked at `0x08020000` |
    | up to `0x1E0000` | `DE AD C0 DE` filler |
-   | `0x1E0000–end` | **second vector table** (SP `0x20018000`, reset `0x0800CC11`): firmware for the **STM32F205 co-processor** (see item 4), linked at `0x08000000` |
+   | `0x1E0000–end` | **second vector table** (SP `0x20018000`, reset `0x0800CC11`): firmware for the **STM32F205 co-processor** (see item 4), linked at **`0x08004000`** (pointer voting; earlier notes said `0x08000000`). The F205's own bootloader fills the first 16 KB of its flash and isn't in the file |
 
    The file isn't a flash image: placed at `0x08020000`, the tail would run past
    the end of 2 MB of flash. It's an **update container** that the device's
@@ -237,6 +237,7 @@ class-byte write followed by a version-byte write), then spot-checked by hand.
 | `drums.dat` | same nesting as `notes.dat`; event lists are class `02 v2`: u32 count, `{u16 position, u8[10] payload}` (no `08` type byte) | drum serializer |
 | `mpe.dat` | class `27 v1` lists; each MPE note: `08`, u16 position, then `29 v1` = payload + 3 expression curves | MPE serializer/deserializer |
 | H7 ↔ F205 link | SPI2 (H7 master, transmit) carries 4-byte `[status, d1, d2, destination]` MIDI packets; SPI3 (H7 slave, receive) carries nanopb messages, varint-length-prefixed, whose main field is the same 4-byte record. Port codes, buffers and the message schema: EMULATOR_DESIGN §4.6 | SPI init and IRQ handlers, nanopb descriptors, the port-code functions; confirmed in the emulator |
+| F205 MIDI ports | DIN OUT A–D = USART1, USART2, UART4, USART6; IN A = USART1, IN B = USART3; 31250 baud. Velocity-0 note-ons arrive at the H7 as 0x80 note-offs (DIN and USB). EMULATOR_DESIGN §4.6 | F205 `FUN_0800d234` (UART init), IRQ_35 (SPI1), `FUN_0800e938`, `FUN_0800cc64`/`FUN_0800ccd8`; run in the emulator |
 | CV and gate outputs | DAC8554 on SPI6 (SYNC = PK3): 3-byte writes `[(ch << 1) \| 0x10, code hi, code lo]`; 0 V = 32767, 1 V/octave, C5 (note 60) = 0 V. Gates 1–4 = PB9, PB8, PB7, PB6 (level or 13 ms trigger). EMULATOR_DESIGN §4.7 | `FUN_080f70a0`, `FUN_080f77b8`, `FUN_080f7294`, `FUN_080f7200`; confirmed in the emulator |
 | CV inputs | ADC2 channel 9 = CV IN 1, channel 5 = CV IN 2; 16-bit circular DMA into `0x240007D0`; inverted (value XOR 0xFFFF spans −5 to +5 V). Gate threshold high > +2 V, low < +1 V. EMULATOR_DESIGN §4.7 | `FUN_080f6a84`, `FUN_080f6b38`, `FUN_080f6c74`, `FUN_080f6ce8`; confirmed in the emulator |
 | Capacity | notes, events and MPE points come from growable pools in one shared RAM arena ("MEMORY FULL", "MEMORY FULL - MPE", "MPE REC LIMIT"). There are no fixed per-type counts | pool accessors and the grow function |
@@ -249,4 +250,4 @@ class-byte write followed by a version-byte write), then spot-checked by hand.
 | Meaning of each track field at `@0x18…@0x4a` | The track-settings UI, where each menu label leads to its offset |
 | Remaining enums: output type, CV/gate output numbering, mod-source numbering (port kinds and scales are done, FORMAT §12) | UI string tables next to the code that indexes them |
 | Size of the shared arena, for an editor-side memory estimate | Arena initialisation (`0x2403e0xx` pools) |
-| Update path and integrity checks | The H7 bootloader (not in `hapax.bin`; needs a flash dump). The co-processor image (`re-work/carved/boot_0x08000000.bin`, misnamed) |
+| Update path and integrity checks | The H7 bootloader (not in `hapax.bin`; needs a flash dump). The co-processor image (`re-work/carved/f205_0x08004000.bin`) |
