@@ -31,6 +31,27 @@ describe('new project template', () => {
   });
 });
 
+describe('LFO effect', () => {
+  const withLfo = (destination: Uint8Array | null) => {
+    const p = newProject();
+    p.tracks[3].fx.slots[1] = {
+      position: 1, type: 6, u_hdr: new Uint8Array(3), liveOff: 0, u_subVersion: 0x31, modRoutes: [],
+      params: [{ idx: 0xff, value: 1, liveValue: 1, locks: Array(16).fill(null), name: 'ON/OFF' }],
+      destination: destination && { bytes: destination },
+    };
+    return readProject(writeProject(p));
+  };
+  it('keeps its destination, and the knobs after it', () => {
+    const cv2 = Uint8Array.of(2, 0, 0, 0, 2, 0, 0, 0);
+    const p = withLfo(cv2);
+    expect(hex(p.tracks[3].fx.slots[1]!.destination!.bytes)).toBe(hex(cv2));
+    expect(p.tracks[3].fx.ccKnobs).toEqual(Array(8).fill(null));
+  });
+  it('reads an LFO without a destination', () => {
+    expect(withLfo(null).tracks[3].fx.slots[1]!.destination).toBeNull();
+  });
+});
+
 describe('events', () => {
   it('keeps files sparse and sorted', () => {
     const d = newDoc('X');

@@ -146,6 +146,7 @@ export interface FxSlot {
   u_subVersion: number; // 0x31 or 0x32
   params: FxParam[];
   modRoutes: ModRoute[]; // only for type 0 (ModMatrix)
+  destination: Target | null; // only for type 6 (LFO); null = none
 }
 
 const readFxSlot = (r: Reader): FxSlot | null => {
@@ -153,7 +154,7 @@ const readFxSlot = (r: Reader): FxSlot | null => {
   if (!r.u8()) return null;
   const slot: FxSlot = {
     position: r.u8(), type: r.u8(), u_hdr: r.raw(3), liveOff: r.u8(), u_subVersion: r.u8(),
-    params: [], modRoutes: [],
+    params: [], modRoutes: [], destination: null,
   };
   for (;;) {
     r.tag(0x18, 4);
@@ -177,6 +178,7 @@ const readFxSlot = (r: Reader): FxSlot | null => {
       slot.modRoutes.push({ source, target, depth: r.f32(), u_a: r.u16(), u_b: r.u16() });
     }
   }
+  if (slot.type === 6 && r.u8()) slot.destination = readTarget(r);
   return slot;
 };
 const writeFxSlot = (w: Writer, s: FxSlot | null): void => {
@@ -203,6 +205,9 @@ const writeFxSlot = (w: Writer, s: FxSlot | null): void => {
       if (m.target) { w.u8(1); writeTarget(w, m.target); } else w.u8(0);
       w.f32(m.depth); w.u16(m.u_a); w.u16(m.u_b);
     }
+  }
+  if (s.type === 6) {
+    if (s.destination) { w.u8(1); writeTarget(w, s.destination); } else w.u8(0);
   }
 };
 

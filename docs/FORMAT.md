@@ -260,6 +260,8 @@ FxSlot:
     u8 0x31|0x32              ❓ per-FX sub-version? (chance and filter use 0x32)
     Param… until idx == 0xFF
     if fx_type == 0: 4 × ModRoute (§3.4)
+    if fx_type == 6: opt<16 31 Target> destination   ✅ the LFO's DEST (§3.5); CV OUT 1 → 2 on the device
+                              changes only byte 4 of this target (01 → 02)
 ```
 
 ```
