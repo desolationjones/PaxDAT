@@ -18,6 +18,7 @@ export const newModMatrix = (): FxSlot => ({
     { idx: 0xff, value: 1, liveValue: 1, locks: noLocks(), name: 'ON/OFF' },
   ],
   modRoutes: Array.from({ length: 4 }, () => ({ source: null, target: null, depth: 1, u_a: 1, u_b: 500 })),
+  destination: null,
 });
 
 export const newPatternHeader = (index: number): PatternHeader => ({
